@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Half-Empty Bench — 3D Storybook Demo</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,1,0" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #101418; color: #f5efe6;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    body { display: flex; align-items: center; justify-content: center; }
+    .material-symbols-rounded { font-size: 19px; line-height: 1; }
+    .stage-wrap {
+      position: relative;
+      height: 100vh; max-height: 100dvh;
+      width: min(100vw, calc(100dvh * 9 / 16));
+      aspect-ratio: 9 / 16;
+      overflow: hidden;
+      background: #2d3748;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    .start-overlay {
+      position: absolute; inset: 0;
+      background: rgba(16, 20, 24, 0.65);
+      backdrop-filter: blur(4px);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 10px; z-index: 15; cursor: pointer;
+    }
+    .start-overlay.hidden { display: none; }
+    .play-circle {
+      width: 60px; height: 60px; border-radius: 999px;
+      background: #e07a5f; color: #fffbeb;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 10px 28px rgba(224, 122, 95, 0.5);
+    }
+    .play-circle .material-symbols-rounded { font-size: 32px; }
+    .hint { font-size: 11.5px; color: #e2e8f0; opacity: 0.9; text-align: center; padding: 0 20px; }
+    .hud-overlay {
+      position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 12;
+      background: rgba(16, 20, 24, 0.6); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 14px;
+      padding: 6px 10px; display: flex; align-items: center; justify-content: space-between;
+    }
+    .hud-left { display: flex; align-items: center; gap: 6px; }
+    .icon-btn {
+      width: 30px; height: 30px; border-radius: 999px; border: none;
+      background: rgba(255, 255, 255, 0.12); color: #fffbeb;
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .icon-btn.primary { background: #e07a5f; }
+    .time-pill { font-size: 11px; font-variant-numeric: tabular-nums; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <div class="stage-wrap">
+    <div id="mount"></div>
+    <div id="startOverlay" class="start-overlay">
+      <div class="play-circle"><span class="material-symbols-rounded">play_arrow</span></div>
+      <div class="hint">The Half-Empty Bench (15.5s Demo)</div>
+    </div>
+    <div class="hud-overlay">
+      <div class="hud-left">
+        <button id="replayBtn" class="icon-btn primary" title="Replay">
+          <span class="material-symbols-rounded">replay</span>
+        </button>
+        <button id="muteBtn" class="icon-btn" title="Mute / Unmute">
+          <span id="muteIcon" class="material-symbols-rounded">volume_up</span>
+        </button>
+      </div>
+      <span class="time-pill" id="timeLabel">0.0s / 15.5s</span>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    const DURATION = 15.5;
+    const mount = document.getElementById('mount');
+    const timeLabel = document.getElementById('timeLabel');
+    const replayBtn = document.getElementById('replayBtn');
+    const muteBtn = document.getElementById('muteBtn');
+    const muteIcon = document.getElementById('muteIcon');
+    const startOverlay = document.getElementById('startOverlay');
+
+    let isMuted = false;
+    let isPlaying = false;
+    let startTime = performance.now();
+
+    // =========================================================================
+    // 1. REAL NEURAL VOICEOVER CLIPS (edge-tts MP3s)
+    // =========================================================================
+    const voiceClips = {
+      narrator: new Audio('./audio/narrator.mp3'),
+      aarav: new Audio('./audio/aarav.mp3'),
+      gardener: new Audio('./audio/gardener.mp3')
+    };
+    Object.values(voiceClips).forEach(a => { a.preload = 'auto'; a.volume = 0.96; });
+
+    const VOICE_CUES = [
+      { time: 0.25, clipKey: 'narrator' },
+      { time: 6.2,  clipKey: 'aarav' },
+      { time: 10.0, clipKey: 'gardener' }
+    ];
+
+    // =========================================================================
+    // 2. WEB AUDIO ENGINE (Felt Piano + Warm Reverb + Park Ambience & SFX)
+    // =========================================================================
+    let audioCtx = null;
+    let masterGain = null;
+    let reverbNode = null;
+    let noiseBuffer = null;
+    let scheduledTimers = [];
+
+    function createImpulseResponse(ctx, seconds = 2.4, decay = 2.8) {
+      const rate = ctx.sampleRate;
+      const len = Math.floor(rate * seconds);
+      const impulse = ctx.createBuffer(2, len, rate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = impulse.getChannelData(ch);
+        for (let i = 0; i < len; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+        }
+      }
+      return impulse;
+    }
+
+    function createNoiseBuffer(ctx, seconds = 4.0) {
+      const len = Math.floor(ctx.sampleRate * seconds);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        data[i] = (lastOut + 0.04 * white) / 1.04;
+        lastOut = data[i];
+      }
+      return buf;
+    }
+
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = isMuted ? 0 : 0.72;
+        masterGain.connect(audioCtx.destination);
+
+        reverbNode = audioCtx.createConvolver();
+        reverbNode.buffer = createImpulseResponse(audioCtx, 2.4, 2.8);
+        const wetGain = audioCtx.createGain();
+        wetGain.gain.value = 0.35;
+        reverbNode.connect(wetGain);
+        wetGain.connect(masterGain);
+
+        noiseBuffer = createNoiseBuffer(audioCtx, 4.0);
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function stopAllAudio() {
+      scheduledTimers.forEach(id => clearTimeout(id));
+      scheduledTimers = [];
+      Object.values(voiceClips).forEach(a => {
+        a.pause();
+        a.currentTime = 0;
+      });
+    }
+
+    function playFeltPiano(freq, delaySec, durSec, vol = 0.1) {
+      if (!audioCtx || isMuted) return;
+      const now = audioCtx.currentTime + delaySec;
+
+      const osc1 = audioCtx.createOscillator();
+      const osc2 = audioCtx.createOscillator();
+      osc1.type = 'sine';
+      osc2.type = 'triangle';
+      osc1.frequency.setValueAtTime(freq, now);
+      osc2.frequency.setValueAtTime(freq * 2, now);
+
+      const g2 = audioCtx.createGain();
+      g2.gain.value = 0.16;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1050, now);
+      filter.frequency.exponentialRampToValueAtTime(400, now + durSec);
+
+      const env = audioCtx.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(vol, now + 0.04);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
+
+      osc1.connect(filter);
+      osc2.connect(g2);
+      g2.connect(filter);
+      filter.connect(env);
+      env.connect(masterGain);
+      env.connect(reverbNode);
+
+      osc1.start(now); osc2.start(now);
+      osc1.stop(now + durSec + 0.1);
+      osc2.stop(now + durSec + 0.1);
+    }
+
+    function playParkAmbience() {
+      if (!audioCtx || isMuted || !noiseBuffer) return;
+      const now = audioCtx.currentTime;
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuffer;
+      src.loop = true;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(320, now);
+      filter.Q.value = 0.7;
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.06, now + 1.5);
+      gain.gain.linearRampToValueAtTime(0.03, now + DURATION - 1.2);
+      gain.gain.linearRampToValueAtTime(0.0001, now + DURATION);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(masterGain);
+      src.start(now);
+      src.stop(now + DURATION);
+    }
+
+    function playGravelStep(delaySec) {
+      if (!audioCtx || isMuted || !noiseBuffer) return;
+      const now = audioCtx.currentTime + delaySec;
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const bp = audioCtx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(880 + Math.random() * 240, now);
+      bp.Q.value = 1.4;
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.12, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      src.connect(bp); bp.connect(g); g.connect(masterGain);
+      src.start(now); src.stop(now + 0.13);
+    }
+
+    function playWaterPour(startSec, lengthSec = 2.8) {
+      if (!audioCtx || isMuted || !noiseBuffer) return;
+      const now = audioCtx.currentTime + startSec;
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuffer;
+      src.loop = true;
+      const bp = audioCtx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1550, now);
+      bp.Q.value = 1.8;
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.065, now + 0.25);
+      g.gain.linearRampToValueAtTime(0.05, now + lengthSec - 0.3);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + lengthSec);
+      src.connect(bp); bp.connect(g); g.connect(reverbNode);
+      src.start(now); src.stop(now + lengthSec + 0.1);
+    }
+
+    function scheduleAllAudio() {
+      playParkAmbience();
+      [0.25, 0.72, 1.18, 1.65, 2.12].forEach(t => playGravelStep(t));
+
+      // Phase 1 chords (0 - 7.5s)
+      [[220.0, 0.0, 3.2], [329.63, 0.25, 2.8], [493.88, 0.55, 2.5],
+       [174.61, 3.4, 3.4], [261.63, 3.65, 3.0], [329.63, 3.95, 2.8]].forEach(([f, t, d]) => {
+        playFeltPiano(f, t, d, 0.09);
+      });
+
+      playWaterPour(4.6, 2.8);
+
+      // Phase 2 Golden Hour resolution (7.8 - 15.5s)
+      [[261.63, 7.8, 3.8], [329.63, 8.05, 3.5], [392.00, 8.3, 3.3], [587.33, 8.6, 3.0],
+       [196.00, 11.4, 4.0], [293.66, 11.65, 3.7], [329.63, 11.9, 3.5], [493.88, 12.2, 3.3]].forEach(([f, t, d]) => {
+        playFeltPiano(f, t, d, 0.1);
+      });
+
+      VOICE_CUES.forEach(cue => {
+        const id = setTimeout(() => {
+          if (isMuted) return;
+          const clip = voiceClips[cue.clipKey];
+          if (clip) {
+            clip.currentTime = 0;
+            clip.play().catch(() => {});
+          }
+        }, cue.time * 1000);
+        scheduledTimers.push(id);
+      });
+    }
+
+    // =========================================================================
+    // 3. PROCEDURAL PAINTERLY TEXTURES FOR 3D WORLD
+    // =========================================================================
+    function makeWoodTexture(base = '#6e4f3a', grain = '#4f3626') {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = grain;
+      for (let i = 0; i < 45; i++) {
+        ctx.globalAlpha = 0.18 + Math.random() * 0.2;
+        ctx.lineWidth = 1 + Math.random() * 3;
+        const y = Math.random() * 256;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(85, y + (Math.random() - 0.5) * 14, 170, y + (Math.random() - 0.5) * 14, 256, y);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeGrassTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#446355';
+      ctx.fillRect(0, 0, 512, 512);
+      const shades = ['#3a574a', '#527564', '#5c7f6b', '#354f43'];
+      for (let i = 0; i < 1800; i++) {
+        ctx.fillStyle = shades[i % shades.length];
+        ctx.globalAlpha = 0.45;
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 4, 4 + Math.random() * 8);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(6, 6);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeCobbleTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#5e5043';
+      ctx.fillRect(0, 0, 256, 512);
+      const stones = ['#7a6855', '#8a7662', '#6b5b4c', '#826e5c'];
+      for (let row = 0; row < 16; row++) {
+        for (let col = 0; col < 6; col++) {
+          ctx.fillStyle = stones[(row * 3 + col) % stones.length];
+          const x = col * 42 + (row % 2) * 16 + 4;
+          const y = row * 32 + 4;
+          ctx.beginPath();
+          ctx.roundRect(x % 240, y, 34, 24, 8);
+          ctx.fill();
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1, 5);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeGlowSpriteTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255, 244, 200, 0.95)');
+      g.addColorStop(0.35, 'rgba(255, 179, 71, 0.45)');
+      g.addColorStop(1, 'rgba(255, 179, 71, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // =========================================================================
+    // 4. THREE.JS SCENE & ENVIRONMENT
+    // =========================================================================
+    const width = mount.clientWidth || 390;
+    const height = mount.clientHeight || 693;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(width, height);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    mount.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const slateColor = new THREE.Color('#344050');
+    const amberSkyColor = new THREE.Color('#e8a35d');
+    scene.background = slateColor.clone();
+    scene.fog = new THREE.FogExp2('#344050', 0.036);
+
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+    camera.position.set(0.4, 1.95, 7.5);
+
+    const hemiLight = new THREE.HemisphereLight('#d6e0ea', '#364942', 0.95);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight('#fff4e0', 1.2);
+    sunLight.position.set(4.5, 7.5, 5.5);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    const lanternLight = new THREE.PointLight('#ffb347', 2.8, 9, 1.7);
+    lanternLight.position.set(-1.95, 2.35, -0.3);
+    scene.add(lanternLight);
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(34, 34),
+      new THREE.MeshStandardMaterial({ map: makeGrassTexture(), roughness: 0.96 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const path = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.1, 24),
+      new THREE.MeshStandardMaterial({ map: makeCobbleTexture(), roughness: 0.92 })
+    );
+    path.rotation.x = -Math.PI / 2;
+    path.position.y = 0.012;
+    path.receiveShadow = true;
+    scene.add(path);
+
+    const hillMat = new THREE.MeshStandardMaterial({ color: '#2b3e3a', roughness: 0.98 });
+    [[-4, -10, 5.5], [3.5, -12, 6.5], [0, -14, 8]].forEach(([hx, hz, hr]) => {
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(hr, 24, 16), hillMat);
+      hill.scale.set(1.8, 0.45, 0.9);
+      hill.position.set(hx, -0.3, hz);
+      scene.add(hill);
+    });
+
+    // Bench
+    const benchGroup = new THREE.Group();
+    const woodMat = new THREE.MeshStandardMaterial({ map: makeWoodTexture(), roughness: 0.82 });
+    const ironMat = new THREE.MeshStandardMaterial({ color: '#241c18', roughness: 0.65, metalness: 0.35 });
+
+    [-0.18, 0.0, 0.18].forEach(zOff => {
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.06, 0.15), woodMat);
+      plank.position.set(0, 0.56, zOff);
+      plank.castShadow = true;
+      plank.receiveShadow = true;
+      benchGroup.add(plank);
+    });
+    [0.82, 1.02].forEach(yOff => {
+      const backPlank = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.14, 0.06), woodMat);
+      backPlank.position.set(0, yOff, -0.28);
+      backPlank.rotation.x = -0.14;
+      backPlank.castShadow = true;
+      benchGroup.add(backPlank);
+    });
+    [-0.95, 0.95].forEach(x => {
+      const legF = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.08), ironMat);
+      legF.position.set(x, 0.28, 0.22);
+      legF.castShadow = true;
+      benchGroup.add(legF);
+      const legB = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.08, 0.08), ironMat);
+      legB.position.set(x, 0.54, -0.26);
+      legB.castShadow = true;
+      benchGroup.add(legB);
+    });
+    benchGroup.position.set(-0.2, 0, -0.42);
+    scene.add(benchGroup);
+
+    // Street Lantern
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, 2.35, 12), ironMat);
+    post.position.set(-2.0, 1.175, -0.5);
+    post.castShadow = true;
+    scene.add(post);
+
+    const lampCap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.16, 6), ironMat);
+    lampCap.position.set(-1.95, 2.55, -0.35);
+    scene.add(lampCap);
+
+    const lampHead = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.11, 0.24, 6),
+      new THREE.MeshStandardMaterial({ color: '#fffbeb', emissive: '#ffb347', emissiveIntensity: 1.8 })
+    );
+    lampHead.position.set(-1.95, 2.36, -0.35);
+    scene.add(lampHead);
+
+    const halo = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: makeGlowSpriteTexture(), transparent: true, blending: THREE.AdditiveBlending, opacity: 0.75 })
+    );
+    halo.scale.set(1.6, 1.6, 1);
+    halo.position.set(-1.95, 2.36, -0.35);
+    scene.add(halo);
+
+    // Trees
+    const barkMat = new THREE.MeshStandardMaterial({ map: makeWoodTexture('#4a3528', '#2c1e16'), roughness: 0.95 });
+    function addTree(x, z, scale = 1) {
+      const tg = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 1.9, 10), barkMat);
+      trunk.position.y = 0.95;
+      trunk.castShadow = true;
+      tg.add(trunk);
+      const foliageColors = ['#355548', '#3f6353', '#49705d'];
+      [[0, 2.3, 0, 0.92], [0.48, 1.9, 0.2, 0.65], [-0.42, 1.95, -0.1, 0.6]].forEach(([fx, fy, fz, r], idx) => {
+        const f = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(r, 1),
+          new THREE.MeshStandardMaterial({ color: foliageColors[idx], roughness: 0.92 })
+        );
+        f.position.set(fx, fy, fz);
+        f.castShadow = true;
+        tg.add(f);
+      });
+      tg.position.set(x, 0, z);
+      tg.scale.setScalar(scale);
+      scene.add(tg);
+    }
+    addTree(-3.4, -3.5, 1.15);
+    addTree(3.2, -4.2, 1.3);
+    addTree(0.8, -6.2, 1.5);
+
+    // Sapling + Water Drops
+    const saplingGroup = new THREE.Group();
+    saplingGroup.position.set(1.38, 0, -0.15);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.055, 0.88, 10), barkMat);
+    stem.position.y = 0.44;
+    stem.castShadow = true;
+    saplingGroup.add(stem);
+
+    const leafMat = new THREE.MeshStandardMaterial({
+      color: '#81b29a', emissive: '#748e63', emissiveIntensity: 0.22, roughness: 0.78
+    });
+    const leaves = [];
+    [[-0.18, 0.78, 0.05], [0.19, 0.88, -0.05], [0, 1.0, 0.08], [-0.08, 0.92, -0.08]].forEach(([lx, ly, lz]) => {
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), leafMat);
+      leaf.scale.set(1.25, 0.62, 0.8);
+      leaf.position.set(lx, ly, lz);
+      leaf.castShadow = true;
+      saplingGroup.add(leaf);
+      leaves.push(leaf);
+    });
+    scene.add(saplingGroup);
+
+    const dropGroup = new THREE.Group();
+    const dropMat = new THREE.MeshStandardMaterial({ color: '#bee3f8', transparent: true, opacity: 0.85, roughness: 0.1 });
+    const drops = [];
+    for (let i = 0; i < 6; i++) {
+      const d = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 6), dropMat);
+      dropGroup.add(d);
+      drops.push(d);
+    }
+    dropGroup.visible = false;
+    scene.add(dropGroup);
+
+    // =========================================================================
+    // 5. 3D SCULPTED STORYBOOK CHARACTERS WITH NATURAL LAYERED HAIR
+    // =========================================================================
+    function buildNaturalHair(headGroup, hairColor) {
+      const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.88 });
+
+      // Back & crown contoured volume (slightly offset back so it hugs the skull naturally)
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(0.232, 22, 18), hairMat);
+      crown.scale.set(1.03, 1.0, 1.04);
+      crown.position.set(0, 0.045, -0.038);
+      crown.castShadow = true;
+      headGroup.add(crown);
+
+      // Layered organic locks across the forehead & sides (not a uniform helmet)
+      const locks = [
+        // [x, y, z, rx, ry, rz, sx, sy, sz]
+        [-0.08, 0.18, 0.13,  0.35,  0.2,  0.35, 0.075, 0.048, 0.065],
+        [ 0.01, 0.20, 0.14,  0.25,  0.0, -0.15, 0.085, 0.052, 0.07 ],
+        [ 0.10, 0.17, 0.12,  0.30, -0.25,-0.45, 0.07,  0.045, 0.065],
+        [-0.15, 0.13, 0.09,  0.2,   0.4,  0.65, 0.06,  0.055, 0.07 ],
+        [ 0.16, 0.12, 0.08,  0.2,  -0.4, -0.65, 0.06,  0.055, 0.07 ],
+        // Sideburns hugging ears
+        [-0.205, 0.03, 0.04, 0.0, 0.0, 0.1, 0.032, 0.085, 0.055],
+        [ 0.205, 0.03, 0.04, 0.0, 0.0,-0.1, 0.032, 0.085, 0.055],
+        // Back nape fullness
+        [ 0.0, -0.06, -0.19, -0.2, 0.0, 0.0, 0.16, 0.11, 0.075]
+      ];
+      locks.forEach(([x, y, z, rx, ry, rz, sx, sy, sz]) => {
+        const lock = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), hairMat);
+        lock.scale.set(sx, sy, sz);
+        lock.position.set(x, y, z);
+        lock.rotation.set(rx, ry, rz);
+        lock.castShadow = true;
+        headGroup.add(lock);
+      });
+    }
+
+    function buildGardenerHairAndBeard(headGroup, coatMat) {
+      const strawMat = new THREE.MeshStandardMaterial({ color: '#dfc08d', roughness: 0.88 });
+      const silverHairMat = new THREE.MeshStandardMaterial({ color: '#e2ddd5', roughness: 0.92 });
+
+      // Straw Hat
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.37, 0.035, 24), strawMat);
+      brim.position.set(0, 0.145, -0.01);
+      brim.rotation.x = -0.12;
+      brim.castShadow = true;
+      headGroup.add(brim);
+
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.16, 20), strawMat);
+      crown.position.set(0, 0.225, -0.02);
+      crown.rotation.x = -0.12;
+      crown.castShadow = true;
+      headGroup.add(crown);
+
+      const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.212, 0.04, 20), coatMat);
+      ribbon.position.set(0, 0.17, -0.015);
+      ribbon.rotation.x = -0.12;
+      headGroup.add(ribbon);
+
+      // Wispy silver hair tufts peeking from under hat brim (sides & back)
+      [
+        [-0.20, 0.07, -0.02, 0.045, 0.075, 0.07],
+        [ 0.20, 0.07, -0.02, 0.045, 0.075, 0.07],
+        [-0.14, 0.02, -0.17, 0.07,  0.09,  0.06],
+        [ 0.14, 0.02, -0.17, 0.07,  0.09,  0.06],
+        [ 0.0,  0.01, -0.20, 0.13,  0.10,  0.06]
+      ].forEach(([x, y, z, sx, sy, sz]) => {
+        const tuft = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), silverHairMat);
+        tuft.scale.set(sx, sy, sz);
+        tuft.position.set(x, y, z);
+        headGroup.add(tuft);
+      });
+
+      // Layered Beard + Mustache
+      const beard = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 12), silverHairMat);
+      beard.scale.set(1.08, 0.95, 0.72);
+      beard.position.set(0, -0.14, 0.125);
+      headGroup.add(beard);
+
+      [-0.045, 0.045].forEach((mx, i) => {
+        const stache = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), silverHairMat);
+        stache.scale.set(1.3, 0.65, 0.65);
+        stache.position.set(mx, -0.055, 0.205);
+        stache.rotation.z = i === 0 ? 0.22 : -0.22;
+        headGroup.add(stache);
+      });
+    }
+
+    function createSculptedCharacter({
+      coatColor,
+      pantsColor,
+      accentColor,
+      skinColor = '#f2cfb0',
+      hasHat = false,
+      hasSatchel = false,
+      hasCan = false
+    }) {
+      const root = new THREE.Group();
+
+      const coatMat = new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.82 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.9 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.75 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.85 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: '#2b201c', roughness: 0.5 });
+      const shoeMat = new THREE.MeshStandardMaterial({ color: '#3b2b23', roughness: 0.8 });
+
+      function makeLeg(xOffset) {
+        const hip = new THREE.Group();
+        hip.position.set(xOffset, 0.52, 0);
+        const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.36, 6, 10), pantsMat);
+        leg.position.y = -0.22;
+        leg.castShadow = true;
+        hip.add(leg);
+        const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), shoeMat);
+        shoe.scale.set(0.95, 0.58, 1.45);
+        shoe.position.set(0, -0.46, 0.04);
+        shoe.castShadow = true;
+        hip.add(shoe);
+        return hip;
+      }
+      const leftLeg = makeLeg(-0.11);
+      const rightLeg = makeLeg(0.11);
+      root.add(leftLeg, rightLeg);
+
+      const torsoGroup = new THREE.Group();
+      torsoGroup.position.set(0, 0.52, 0);
+      const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.27, 0.62, 16), coatMat);
+      coat.position.y = 0.28;
+      coat.castShadow = true;
+      coat.receiveShadow = true;
+      torsoGroup.add(coat);
+
+      const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 12), coatMat);
+      shoulders.scale.set(1.12, 0.65, 0.85);
+      shoulders.position.y = 0.56;
+      shoulders.castShadow = true;
+      torsoGroup.add(shoulders);
+
+      const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.055, 10, 20), accentMat);
+      scarfRing.rotation.x = Math.PI / 2;
+      scarfRing.position.y = 0.63;
+      scarfRing.castShadow = true;
+      torsoGroup.add(scarfRing);
+
+      const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.28, 0.035), accentMat);
+      scarfTail.position.set(0.1, 0.48, 0.17);
+      scarfTail.rotation.z = -0.15;
+      scarfTail.castShadow = true;
+      torsoGroup.add(scarfTail);
+
+      if (hasSatchel) {
+        const leatherMat = new THREE.MeshStandardMaterial({ color: '#7a4e32', roughness: 0.75 });
+        const strap = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.022, 8, 20), leatherMat);
+        strap.rotation.y = 0.35;
+        strap.rotation.z = 0.65;
+        strap.position.set(0, 0.36, 0.02);
+        torsoGroup.add(strap);
+
+        const bag = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.07), leatherMat);
+        bag.position.set(0.24, 0.12, 0.02);
+        bag.rotation.y = 0.2;
+        bag.castShadow = true;
+        torsoGroup.add(bag);
+      }
+
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 0.84, 0);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 22, 20), skinMat);
+      head.scale.set(1.0, 1.04, 0.96);
+      head.castShadow = true;
+      headGroup.add(head);
+
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), skinMat);
+      nose.position.set(0, -0.01, 0.21);
+      headGroup.add(nose);
+      [-0.21, 0.21].forEach(ex => {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), skinMat);
+        ear.position.set(ex, -0.01, 0);
+        headGroup.add(ear);
+      });
+
+      const blushMat = new THREE.MeshStandardMaterial({ color: '#e07a5f', roughness: 0.9, transparent: true, opacity: 0.36 });
+      [-0.11, 0.11].forEach(bx => {
+        const blush = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), blushMat);
+        blush.scale.set(1.2, 0.7, 0.4);
+        blush.position.set(bx, -0.05, 0.185);
+        headGroup.add(blush);
+      });
+
+      const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: '#fffbeb', roughness: 0.3 });
+      const browMat = new THREE.MeshStandardMaterial({ color: hasHat ? '#d8d2c8' : '#2b201c', roughness: 0.8 });
+      const eyes = [];
+      const brows = [];
+      [-0.075, 0.075].forEach(ex => {
+        const eyeWrap = new THREE.Group();
+        eyeWrap.position.set(ex, 0.03, 0.185);
+        const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 10), eyeWhiteMat);
+        sclera.scale.set(0.95, 1.15, 0.6);
+        eyeWrap.add(sclera);
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 10), darkMat);
+        pupil.position.z = 0.012;
+        eyeWrap.add(pupil);
+        headGroup.add(eyeWrap);
+        eyes.push(eyeWrap);
+
+        const brow = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.016, 0.02), browMat);
+        brow.position.set(ex, 0.095, 0.195);
+        headGroup.add(brow);
+        brows.push(brow);
+      });
+
+      const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), darkMat);
+      mouth.scale.set(1.4, 0.45, 0.5);
+      mouth.position.set(0, -0.09, 0.195);
+      headGroup.add(mouth);
+
+      if (hasHat) {
+        buildGardenerHairAndBeard(headGroup, coatMat);
+      } else {
+        buildNaturalHair(headGroup, '#2f221b');
+      }
+
+      torsoGroup.add(headGroup);
+
+      function makeArm(xOffset) {
+        const shoulder = new THREE.Group();
+        shoulder.position.set(xOffset, 0.54, 0);
+        const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.3, 6, 10), coatMat);
+        arm.position.y = -0.18;
+        arm.castShadow = true;
+        shoulder.add(arm);
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), skinMat);
+        hand.position.y = -0.37;
+        hand.castShadow = true;
+        shoulder.add(hand);
+        return shoulder;
+      }
+      const leftArm = makeArm(-0.24);
+      const rightArm = makeArm(0.24);
+      torsoGroup.add(leftArm, rightArm);
+
+      if (hasCan) {
+        const canMat = new THREE.MeshStandardMaterial({ color: '#d69e2e', metalness: 0.45, roughness: 0.45 });
+        const canBody = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.17, 12), canMat);
+        canBody.position.set(0.08, -0.44, 0.08);
+        canBody.castShadow = true;
+        rightArm.add(canBody);
+
+        const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.028, 0.16, 8), canMat);
+        spout.position.set(0.17, -0.4, 0.11);
+        spout.rotation.z = -0.9;
+        rightArm.add(spout);
+      }
+
+      root.add(torsoGroup);
+      scene.add(root);
+      return { root, torsoGroup, headGroup, leftLeg, rightLeg, leftArm, rightArm, eyes, brows, mouth, scarfTail };
+    }
+
+    const aarav = createSculptedCharacter({
+      coatColor: '#4c5c70',
+      pantsColor: '#2d3748',
+      accentColor: '#e07a5f',
+      hasSatchel: true
+    });
+
+    const gardener = createSculptedCharacter({
+      coatColor: '#81b29a',
+      pantsColor: '#4a5d52',
+      accentColor: '#f4f1de',
+      hasHat: true,
+      hasCan: true
+    });
+    gardener.root.position.set(0.82, 0, 0.05);
+    gardener.root.rotation.y = -0.35;
+
+    const moteCount = 55;
+    const moteGeo = new THREE.BufferGeometry();
+    const motePos = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i++) {
+      motePos[i * 3] = (Math.random() - 0.5) * 6.5;
+      motePos[i * 3 + 1] = 0.35 + Math.random() * 3.6;
+      motePos[i * 3 + 2] = (Math.random() - 0.5) * 4.5;
+    }
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    const moteMat = new THREE.PointsMaterial({ color: '#fffbeb', size: 0.065, transparent: true, opacity: 0 });
+    const motes = new THREE.Points(moteGeo, moteMat);
+    scene.add(motes);
+
+    // =========================================================================
+    // 6. PLAYBACK & ANIMATION LOOP
+    // =========================================================================
+    function startDemo() {
+      initAudio();
+      stopAllAudio();
+      startTime = performance.now();
+      isPlaying = true;
+      startOverlay.classList.add('hidden');
+      scheduleAllAudio();
+    }
+
+    startOverlay.addEventListener('click', startDemo);
+    replayBtn.addEventListener('click', startDemo);
+    muteBtn.addEventListener('click', () => {
+      isMuted = !isMuted;
+      muteIcon.textContent = isMuted ? 'volume_off' : 'volume_up';
+      if (masterGain && audioCtx) {
+        masterGain.gain.setTargetAtTime(isMuted ? 0 : 0.72, audioCtx.currentTime, 0.05);
+      }
+      if (isMuted) Object.values(voiceClips).forEach(a => a.pause());
+    });
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const elapsed = isPlaying ? Math.min((now - startTime) / 1000, DURATION) : 0;
+      timeLabel.textContent = `${elapsed.toFixed(1)}s / ${DURATION.toFixed(1)}s`;
+
+      // Golden Hour Shift
+      const warmth = THREE.MathUtils.clamp((elapsed - 7.5) / 6.0, 0, 1);
+      scene.background.copy(slateColor).lerp(amberSkyColor, warmth);
+      scene.fog.color.copy(scene.background);
+      sunLight.intensity = 1.0 + warmth * 1.45;
+      sunLight.color.set('#fff4e0').lerp(new THREE.Color('#ffd085'), warmth);
+      moteMat.opacity = warmth * 0.85;
+      halo.material.opacity = 0.75 - warmth * 0.25;
+
+      // Sapling Growth
+      const growth = THREE.MathUtils.clamp((elapsed - 7.0) / 6.0, 0.18, 1.0);
+      saplingGroup.scale.setScalar(0.5 + growth * 0.68);
+      leaves.forEach(l => l.scale.set(1.25 * growth, 0.62 * growth, 0.8 * growth));
+
+      // Aarav Walk Stride (0 - 2.6s)
+      const walkProgress = THREE.MathUtils.clamp(elapsed / 2.6, 0, 1);
+      aarav.root.position.x = THREE.MathUtils.lerp(-1.65, -0.52, walkProgress);
+      if (walkProgress < 1) {
+        const stride = Math.sin(elapsed * 8.0);
+        aarav.leftLeg.rotation.x = stride * 0.45;
+        aarav.rightLeg.rotation.x = -stride * 0.45;
+        aarav.leftArm.rotation.x = -stride * 0.35;
+        aarav.rightArm.rotation.x = stride * 0.35;
+        aarav.root.position.y = Math.abs(stride) * 0.05;
+        aarav.root.rotation.y = 1.15;
+      } else {
+        aarav.leftLeg.rotation.x *= 0.85;
+        aarav.rightLeg.rotation.x *= 0.85;
+        aarav.leftArm.rotation.x *= 0.85;
+        aarav.root.position.y = 0;
+        aarav.root.rotation.y = THREE.MathUtils.lerp(aarav.root.rotation.y, 0.45, 0.08);
+      }
+
+      // Aarav Expressions, Mouth & Question Gesture
+      const isBlink = (elapsed % 3.2) > 3.06;
+      aarav.eyes.forEach(e => { e.scale.y = isBlink ? 0.12 : 1.0; });
+      if (elapsed < 6.0) {
+        aarav.brows[0].rotation.z = -0.22;
+        aarav.brows[1].rotation.z = 0.22;
+      } else if (elapsed < 9.8) {
+        aarav.brows[0].rotation.z = 0.15;
+        aarav.brows[1].rotation.z = 0.0;
+      } else {
+        aarav.brows.forEach(b => { b.rotation.z = 0.06; });
+      }
+
+      const aaravSpeaking = elapsed >= 6.2 && elapsed <= 9.2;
+      aarav.mouth.scale.y = aaravSpeaking ? 0.45 + Math.abs(Math.sin(elapsed * 18)) * 0.75 : 0.38;
+      aarav.rightArm.rotation.z = aaravSpeaking ? 0.55 + Math.sin(elapsed * 5) * 0.2 : 0.1;
+      aarav.scarfTail.rotation.z = -0.15 + Math.sin(elapsed * 2.5) * 0.08;
+
+      // Gardener Watering & Speaking
+      gardener.eyes.forEach(e => { e.scale.y = isBlink ? 0.12 : 1.0; });
+      const isWatering = elapsed >= 4.4 && elapsed <= 7.4;
+      gardener.rightArm.rotation.z = isWatering ? 0.45 + Math.sin(elapsed * 4) * 0.08 : 0.05;
+      gardener.rightArm.rotation.x = isWatering ? -0.45 : 0;
+      gardener.torsoGroup.rotation.x = isWatering ? 0.12 : Math.sin(elapsed * 1.8) * 0.02;
+
+      const gardenerSpeaking = elapsed >= 10.0 && elapsed <= 14.8;
+      gardener.mouth.scale.y = gardenerSpeaking ? 0.45 + Math.abs(Math.sin(elapsed * 16)) * 0.7 : 0.35;
+      gardener.headGroup.rotation.x = gardenerSpeaking ? Math.sin(elapsed * 3.5) * 0.07 : 0;
+
+      // Water Drops
+      dropGroup.visible = isWatering;
+      if (isWatering) {
+        drops.forEach((d, idx) => {
+          const cycle = ((elapsed * 2.2) + idx * 0.18) % 1;
+          d.position.set(1.26 + (idx % 2) * 0.05, 0.7 - cycle * 0.52, 0.08);
+        });
+      }
+
+      // Camera Dolly
+      camera.position.x = 0.4 - elapsed * 0.038;
+      camera.position.z = 7.5 - elapsed * 0.095;
+      camera.lookAt(0.15, 1.02, -0.2);
+
+      motes.rotation.y = elapsed * 0.04;
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

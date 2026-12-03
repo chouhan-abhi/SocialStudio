@@ -1,0 +1,1306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Social Studio — Production Dashboard</title>
+  <script>
+    (function () {
+      const pref = localStorage.getItem('social-studio-theme') || 'system';
+      const isDark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      if (isDark) document.documentElement.classList.add('dark');
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            studio: {
+              canvas: 'var(--bg-canvas)',
+              surface: 'var(--bg-surface)',
+              tonal: 'var(--bg-tonal)',
+              ink: 'var(--text-ink)',
+              subtle: 'var(--text-subtle)',
+              muted: 'var(--text-muted)',
+              accent: 'var(--accent)',
+              accentHover: 'var(--accent-hover)',
+              accentSoft: 'var(--accent-soft)'
+            }
+          },
+          boxShadow: {
+            m3: '0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04)',
+            'm3-hover': '0 6px 18px rgba(15, 23, 42, 0.08), 0 1px 4px rgba(15, 23, 42, 0.04)'
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,1,0" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #F5F6F8;
+      --bg-surface: #FFFFFF;
+      --bg-tonal: #ECEFF3;
+      --text-ink: #1E293B;
+      --text-subtle: #475569;
+      --text-muted: #64748B;
+      --accent: #3B6FD8;
+      --accent-hover: #2E5CB8;
+      --accent-soft: rgba(59, 111, 216, 0.10);
+      --ok-bg: rgba(22, 163, 74, 0.10);
+      --ok-ink: #15803D;
+    }
+    html.dark {
+      --bg-canvas: #000000;
+      --bg-surface: #0A0C10;
+      --bg-tonal: #14181F;
+      --text-ink: #F8FAFC;
+      --text-subtle: #CBD5E1;
+      --text-muted: #7B8799;
+      --accent: #6093F5;
+      --accent-hover: #4B7EE0;
+      --accent-soft: rgba(96, 147, 245, 0.16);
+      --ok-bg: rgba(74, 222, 128, 0.12);
+      --ok-ink: #4ADE80;
+    }
+    html.dark .shadow-m3 {
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 4px 12px rgba(0, 0, 0, 0.75);
+    }
+    html.dark .shadow-m3-hover {
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 10px 26px rgba(0, 0, 0, 0.85);
+    }
+    @media (min-width: 768px) {
+      #sidebarNav.is-collapsed { width: 4.25rem; padding-left: 0.625rem; padding-right: 0.625rem; }
+      #sidebarNav.is-collapsed .nav-label,
+      #sidebarNav.is-collapsed .nav-count,
+      #sidebarNav.is-collapsed .nav-section-title,
+      #sidebarNav.is-collapsed #autoSyncBox { display: none; }
+      #sidebarNav.is-collapsed .nav-item { justify-content: center; padding-left: 0.5rem; padding-right: 0.5rem; }
+      #sidebarNav.is-collapsed .nav-item > span:first-child { gap: 0; }
+      #sidebarNav.is-collapsed #sidebarCollapseHeader { justify-content: center; }
+    }
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; font-feature-settings: "cv02", "cv03", "cv04", "cv11"; }
+    details > summary::-webkit-details-marker { display: none; }
+    .ms-icon { font-family: 'Material Symbols Rounded'; font-size: 18px; line-height: 1; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-studio-canvas text-studio-ink antialiased min-h-screen flex flex-col transition-colors duration-200">
+
+  <!-- Top App Bar -->
+  <header class="sticky top-0 z-30 h-14 bg-studio-surface/90 backdrop-blur-md px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 shrink-0 shadow-m3">
+    <div class="flex items-center gap-2.5 sm:gap-3 shrink-0">
+      <button id="mobileNavBtn" type="button" aria-label="Toggle Navigation" class="md:hidden w-8 h-8 rounded-lg bg-studio-tonal text-studio-subtle flex items-center justify-center cursor-pointer">
+        <span class="ms-icon text-[20px]">menu</span>
+      </button>
+      <div class="w-8 h-8 rounded-lg bg-studio-tonal text-studio-subtle flex items-center justify-center">
+        <span class="ms-icon">movie</span>
+      </div>
+      <div>
+        <div class="text-sm font-semibold leading-tight text-studio-ink">Social Studio</div>
+        <div class="hidden sm:block text-[11px] text-studio-muted leading-tight">Production Dashboard</div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 flex-1 max-w-lg justify-end min-w-0">
+      <div class="relative flex-1 max-w-[160px] sm:max-w-xs min-w-0">
+        <span class="ms-icon text-studio-muted absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 pointer-events-none text-[16px]">search</span>
+        <input
+          id="searchBox"
+          type="search"
+          placeholder="Search..."
+          class="w-full pl-8 sm:pl-9 pr-2.5 sm:pr-3 py-1.5 text-xs sm:text-sm bg-studio-canvas rounded-lg text-studio-ink placeholder-studio-muted focus:outline-none focus:bg-studio-surface focus:ring-2 focus:ring-studio-accent/30 transition"
+        />
+      </div>
+
+      <div class="flex items-center bg-studio-tonal rounded-lg p-0.5 shrink-0" role="group" aria-label="Theme Mode">
+        <button type="button" data-theme="system" title="Follow System Theme" class="theme-btn w-7 h-7 rounded-md flex items-center justify-center text-studio-muted transition cursor-pointer">
+          <span class="ms-icon text-[16px]">contrast</span>
+        </button>
+        <button type="button" data-theme="light" title="Light Mode" class="theme-btn w-7 h-7 rounded-md flex items-center justify-center text-studio-muted transition cursor-pointer">
+          <span class="ms-icon text-[16px]">light_mode</span>
+        </button>
+        <button type="button" data-theme="dark" title="Dark Mode" class="theme-btn w-7 h-7 rounded-md flex items-center justify-center text-studio-muted transition cursor-pointer">
+          <span class="ms-icon text-[16px]">dark_mode</span>
+        </button>
+      </div>
+
+      <button id="syncBtn" title="Pull New Scripts & Videos" class="w-8 h-8 rounded-lg bg-studio-tonal hover:bg-studio-accentSoft text-studio-subtle hover:text-studio-accent flex items-center justify-center transition cursor-pointer shrink-0">
+        <span class="ms-icon text-[18px]">sync</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Workspace Shell: Side Nav ALWAYS attached to the left on md+, slide-over drawer on mobile -->
+  <div class="flex-1 flex flex-row w-full min-h-0 relative">
+
+    <!-- Mobile Drawer Backdrop -->
+    <div id="mobileNavBackdrop" class="fixed inset-0 top-14 z-30 bg-slate-900/40 backdrop-blur-[1px] hidden md:hidden"></div>
+
+    <!-- Permanent Left Navigation Sidebar (md+) / Drawer (mobile) -->
+    <aside id="sidebarNav" class="fixed md:sticky top-14 left-0 z-40 w-60 shrink-0 bg-studio-surface p-3 sm:p-4 flex flex-col justify-between gap-4 h-[calc(100vh-3.5rem)] overflow-y-auto -translate-x-full md:translate-x-0 transition-all duration-200 shadow-m3-hover md:shadow-m3">
+      <nav class="flex flex-col gap-1" aria-label="Story Filters">
+        <div id="sidebarCollapseHeader" class="flex items-center justify-between px-2 pb-1.5">
+          <span class="nav-section-title text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-studio-muted">Pipeline</span>
+          <button id="sidebarCollapseBtn" type="button" title="Collapse Navigation" aria-label="Collapse Navigation" class="hidden md:flex w-7 h-7 rounded-lg bg-studio-tonal hover:bg-studio-accentSoft text-studio-muted hover:text-studio-accent items-center justify-center transition cursor-pointer">
+            <span id="sidebarCollapseIcon" class="ms-icon text-[16px]">chevron_left</span>
+          </button>
+        </div>
+
+        <button data-nav="All" title="All Stories" class="nav-item w-full flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer">
+          <span class="flex items-center gap-2.5 truncate">
+            <span class="ms-icon">dashboard</span>
+            <span class="nav-label truncate">All Stories</span>
+          </span>
+          <span id="countAll" class="nav-count tabular-nums text-[11px] font-semibold px-2 py-0.5 rounded-full bg-studio-tonal text-studio-muted">0</span>
+        </button>
+
+        <button data-nav="Ready" title="Ready" class="nav-item w-full flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer">
+          <span class="flex items-center gap-2.5 truncate">
+            <span class="ms-icon">check_circle</span>
+            <span class="nav-label truncate">Ready</span>
+          </span>
+          <span id="countReady" class="nav-count tabular-nums text-[11px] font-semibold px-2 py-0.5 rounded-full bg-studio-tonal text-studio-muted">0</span>
+        </button>
+
+        <button data-nav="Preview" title="Preview" class="nav-item w-full flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer">
+          <span class="flex items-center gap-2.5 truncate">
+            <span class="ms-icon">rate_review</span>
+            <span class="nav-label truncate">Preview</span>
+          </span>
+          <span id="countPreview" class="nav-count tabular-nums text-[11px] font-semibold px-2 py-0.5 rounded-full bg-studio-tonal text-studio-muted">0</span>
+        </button>
+
+        <button data-nav="Todo" title="To Work" class="nav-item w-full flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer">
+          <span class="flex items-center gap-2.5 truncate">
+            <span class="ms-icon">pending_actions</span>
+            <span class="nav-label truncate">To Work</span>
+          </span>
+          <span id="countTodo" class="nav-count tabular-nums text-[11px] font-semibold px-2 py-0.5 rounded-full bg-studio-tonal text-studio-muted">0</span>
+        </button>
+
+        <div class="nav-section-title pt-3 pb-1 px-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-studio-muted">
+          Stage
+        </div>
+
+        <button data-nav="Scripted" title="Scripted" class="nav-item w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer">
+          <span class="flex items-center gap-2.5 truncate">
+            <span class="ms-icon">description</span>
+            <span class="nav-label truncate">Scripted</span>
+          </span>
+          <span id="countScripted" class="nav-count tabular-nums text-[11px] font-semibold px-2 py-0.5 rounded-full bg-studio-tonal text-studio-muted">0</span>
+        </button>
+
+        <button data-nav="Demo" title="Demos" class="nav-item w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer">
+          <span class="flex items-center gap-2.5 truncate">
+            <span class="ms-icon">science</span>
+            <span class="nav-label truncate">Demos</span>
+          </span>
+          <span id="countDemo" class="nav-count tabular-nums text-[11px] font-semibold px-2 py-0.5 rounded-full bg-studio-tonal text-studio-muted">0</span>
+        </button>
+
+        <button data-nav="Downloaded" title="Downloaded" class="nav-item w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer">
+          <span class="flex items-center gap-2.5 truncate">
+            <span class="ms-icon">download_done</span>
+            <span class="nav-label truncate">Downloaded</span>
+          </span>
+          <span id="countDownloaded" class="nav-count tabular-nums text-[11px] font-semibold px-2 py-0.5 rounded-full bg-studio-tonal text-studio-muted">0</span>
+        </button>
+      </nav>
+
+      <div id="autoSyncBox" class="hidden sm:block bg-studio-canvas rounded-xl p-3 text-xs text-studio-subtle space-y-1">
+        <div class="font-semibold text-studio-ink flex items-center gap-1.5">
+          <span class="ms-icon text-[16px] text-studio-muted">auto_awesome</span>
+          Auto-Sync Active
+        </div>
+        <p class="text-[11px] text-studio-muted leading-relaxed">
+          New video folders, <code class="bg-studio-tonal px-1 rounded">*.md</code> scripts, and <code class="bg-studio-tonal px-1 rounded">stories.js</code> updates appear automatically.
+        </p>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 p-3 sm:p-6 lg:p-8 min-w-0">
+      <div class="w-full max-w-5xl mx-auto space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 id="viewHeading" class="text-xl sm:text-2xl font-bold tracking-tight text-studio-ink">All Stories</h1>
+          <p id="viewSubheading" class="text-xs sm:text-sm text-studio-muted mt-0.5">Open any card to watch the 9:16 video inline with zero scrolling.</p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 w-full sm:w-auto shrink-0">
+          <div class="bg-studio-surface rounded-xl px-3.5 py-2 shadow-m3">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-studio-muted">Total</div>
+            <div id="kpiTotal" class="text-base font-bold text-studio-ink">0</div>
+          </div>
+          <div class="bg-studio-surface rounded-xl px-3.5 py-2 shadow-m3">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-studio-muted">Ready</div>
+            <div id="kpiReady" class="text-base font-bold text-studio-ink">0</div>
+          </div>
+          <div class="bg-studio-surface rounded-xl px-3.5 py-2 shadow-m3">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-studio-muted">To Work</div>
+            <div id="kpiTodo" class="text-base font-bold text-studio-ink">0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Download Folder Bar -->
+      <div class="bg-studio-surface rounded-xl px-4 py-2.5 shadow-m3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-studio-tonal text-studio-muted flex items-center justify-center shrink-0">
+            <span class="ms-icon text-[18px]">folder</span>
+          </div>
+          <div class="min-w-0">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-studio-muted">Download Folder</div>
+            <div id="downloadDirText" title="Loading..." class="text-xs font-medium text-studio-ink truncate">Loading...</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="setDownloadDirBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-studio-tonal hover:bg-studio-accentSoft text-studio-ink hover:text-studio-accent transition cursor-pointer">
+            <span class="ms-icon text-[16px]">drive_file_move</span>
+            Set Folder
+          </button>
+          <button id="openDownloadDirBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-studio-accent hover:bg-studio-accentHover text-white transition cursor-pointer">
+            <span class="ms-icon text-[16px]">folder_open</span>
+            Open Folder
+          </button>
+        </div>
+      </div>
+
+      <!-- Platform & Tag Filter Bar + Sort -->
+      <div class="flex items-start justify-between gap-2.5">
+        <div class="flex items-start gap-1.5 flex-1 min-w-0">
+          <div id="tagFilterBar" class="flex flex-wrap items-center gap-1.5 max-h-[28px] overflow-hidden flex-1 min-w-0"></div>
+          <button id="tagToggleBtn" type="button" class="hidden shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-studio-tonal hover:bg-studio-accentSoft text-studio-subtle hover:text-studio-accent transition cursor-pointer">
+            Show more
+          </button>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="ms-icon text-[16px] text-studio-muted">sort</span>
+          <select id="sortSelect" aria-label="Sort stories" class="bg-studio-surface text-studio-ink text-xs font-medium rounded-lg px-2.5 py-1.5 shadow-m3 focus:outline-none focus:ring-2 focus:ring-studio-accent/30 cursor-pointer">
+            <option value="updated">Recently Updated</option>
+            <option value="created-desc">Created Date (Newest)</option>
+            <option value="created-asc">Created Date (Oldest)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Collapsible Story Cards -->
+      <div id="storyList" class="space-y-3"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Export & Download Modal -->
+  <div id="exportModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-6 bg-slate-950/60 backdrop-blur-xs">
+    <div class="w-full max-w-3xl bg-studio-surface rounded-2xl shadow-m3-hover overflow-hidden flex flex-col max-h-[92vh]">
+      <!-- Modal Header -->
+      <div class="px-5 py-3.5 bg-studio-canvas flex items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-studio-accentSoft text-studio-accent flex items-center justify-center shrink-0">
+            <span class="ms-icon text-[18px]">movie_edit</span>
+          </div>
+          <div class="min-w-0">
+            <div id="exportModalTitle" class="text-sm font-bold text-studio-ink truncate">Export Video</div>
+            <div id="exportModalSubtitle" class="text-[11px] text-studio-muted truncate">Choose quality &amp; format for social media</div>
+          </div>
+        </div>
+        <button id="exportHeaderCloseBtn" type="button" aria-label="Close export modal" class="w-8 h-8 rounded-lg bg-studio-tonal hover:bg-studio-accentSoft text-studio-subtle hover:text-studio-accent flex items-center justify-center transition cursor-pointer shrink-0">
+          <span class="ms-icon text-[18px]">close</span>
+        </button>
+      </div>
+
+      <!-- Modal Body: Two-column (Video left, Options & Details right) -->
+      <div class="p-5 overflow-y-auto grid grid-cols-1 md:grid-cols-[230px_1fr] gap-5 items-start">
+        <!-- Left: Video Preview & Meta -->
+        <div class="space-y-2.5">
+          <div class="relative w-full max-w-[210px] mx-auto aspect-[9/16] rounded-xl overflow-hidden bg-slate-950 shadow-m3">
+            <iframe id="exportPreviewIframe" src="" scrolling="no" class="w-full h-full border-0 block overflow-hidden"></iframe>
+          </div>
+          <div class="bg-studio-canvas rounded-xl p-3 space-y-1 text-xs">
+            <div class="flex items-center justify-between text-studio-muted">
+              <span>Duration</span>
+              <span id="exportMetaDuration" class="font-semibold text-studio-ink">—</span>
+            </div>
+            <div class="flex items-center justify-between text-studio-muted">
+              <span>Aspect Ratio</span>
+              <span class="font-semibold text-studio-ink">9:16 Vertical</span>
+            </div>
+            <div class="flex items-center justify-between text-studio-muted">
+              <span>Platform</span>
+              <span id="exportMetaPlatform" class="font-semibold text-studio-ink">—</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Quality Presets, Extension/Size Details & Progress -->
+        <div class="space-y-4 min-w-0">
+          <div class="space-y-2">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-studio-muted">Select Quality</div>
+            <div id="exportPresetList" class="grid grid-cols-1 gap-2"></div>
+          </div>
+
+          <div class="bg-studio-canvas rounded-xl p-3.5 space-y-2 text-xs">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-studio-muted">Export Details</div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-studio-muted">Extension</div>
+                <div id="exportDetailExt" class="font-semibold text-studio-ink mt-0.5">.mp4 (H.264 + AAC)</div>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-studio-muted">Est. Download Size</div>
+                <div id="exportDetailSize" class="font-semibold text-studio-ink mt-0.5">—</div>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-studio-muted">Resolution &amp; FPS</div>
+                <div id="exportDetailRes" class="font-semibold text-studio-ink mt-0.5">—</div>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-studio-muted">Encoding</div>
+                <div id="exportDetailCodec" class="font-semibold text-studio-ink mt-0.5">yuv420p • +faststart</div>
+              </div>
+            </div>
+            <div class="pt-1">
+              <div class="text-[10px] uppercase tracking-wider text-studio-muted">Save Folder</div>
+              <div id="exportDetailFolder" class="text-[11px] font-medium text-studio-subtle truncate mt-0.5">—</div>
+            </div>
+          </div>
+
+          <!-- Progress Bar -->
+          <div id="exportProgressWrap" class="hidden bg-studio-canvas rounded-xl p-3.5 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span id="exportProgressLabel" class="font-semibold text-studio-ink">Preparing export...</span>
+              <span id="exportProgressPct" class="font-bold text-studio-accent">0%</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-studio-tonal overflow-hidden">
+              <div id="exportProgressBar" class="h-full rounded-full bg-studio-accent transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Active Download Warning -->
+          <div id="exportWarning" class="hidden bg-amber-500/10 text-amber-700 dark:text-amber-300 rounded-xl p-3 text-xs flex items-start gap-2">
+            <span class="ms-icon text-[17px] shrink-0 mt-0.5">warning</span>
+            <span>Export in progress — closing this window before it completes may interrupt or break your download.</span>
+          </div>
+
+          <!-- Inline Close Confirmation (only when closing during active download) -->
+          <div id="exportCloseConfirm" class="hidden bg-rose-500/10 text-rose-700 dark:text-rose-300 rounded-xl p-3 text-xs space-y-2">
+            <div class="font-semibold">Download is still running and closing may break it. Close anyway?</div>
+            <div class="flex items-center gap-2">
+              <button id="exportKeepOpenBtn" type="button" class="px-3 py-1 rounded-lg bg-studio-surface text-studio-ink font-semibold cursor-pointer">Keep Open</button>
+              <button id="exportForceCloseBtn" type="button" class="px-3 py-1 rounded-lg bg-rose-600 text-white font-semibold cursor-pointer">Close Anyway</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-5 py-3.5 bg-studio-canvas flex items-center justify-end gap-2.5 shrink-0">
+        <button id="exportCloseBtn" type="button" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-studio-tonal hover:bg-studio-surface text-studio-ink transition cursor-pointer">
+          Close
+        </button>
+        <button id="exportStartBtn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-studio-accent hover:bg-studio-accentHover text-white transition cursor-pointer">
+          <span class="ms-icon text-[16px]">download</span>
+          Start Download
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./stories.js"></script>
+  <script>
+    let stories = window.STORY_CATALOG || [];
+    const storyList = document.getElementById('storyList');
+    const searchBox = document.getElementById('searchBox');
+    const syncBtn = document.getElementById('syncBtn');
+    const viewHeading = document.getElementById('viewHeading');
+    const viewSubheading = document.getElementById('viewSubheading');
+    const downloadDirText = document.getElementById('downloadDirText');
+    const setDownloadDirBtn = document.getElementById('setDownloadDirBtn');
+    const openDownloadDirBtn = document.getElementById('openDownloadDirBtn');
+    const tagFilterBar = document.getElementById('tagFilterBar');
+    const sortSelect = document.getElementById('sortSelect');
+
+    function storySnapshot(list) {
+      return JSON.stringify(list.map(s => `${s.id}:${s.version || 'v1.0'}:${s.status}:${s.playerUrl}:${s.thumbnail || ''}:${Boolean(s.thumbnailExists)}:${Boolean(s.downloaded)}:${s.downloadedSizeLabel || ''}:${(s.downloadedFiles || []).join(',')}`));
+    }
+
+    let activeFilter = 'All';
+    let activeTag = 'All';
+    let tagsExpanded = false;
+    let sortBy = 'updated';
+    let lastSnapshot = storySnapshot(stories);
+    const tagToggleBtn = document.getElementById('tagToggleBtn');
+
+    // Theme management (System / Light / Dark)
+    const themeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    function getThemePref() {
+      return localStorage.getItem('social-studio-theme') || 'system';
+    }
+    function applyTheme(pref) {
+      const isDark = pref === 'dark' || (pref === 'system' && themeQuery.matches);
+      document.documentElement.classList.toggle('dark', isDark);
+      document.querySelectorAll('.theme-btn').forEach(btn => {
+        const active = btn.dataset.theme === pref;
+        btn.classList.toggle('bg-studio-surface', active);
+        btn.classList.toggle('text-studio-accent', active);
+        btn.classList.toggle('shadow-m3', active);
+        btn.classList.toggle('text-studio-muted', !active);
+      });
+    }
+    document.querySelectorAll('.theme-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const pref = btn.dataset.theme;
+        localStorage.setItem('social-studio-theme', pref);
+        applyTheme(pref);
+      });
+    });
+    themeQuery.addEventListener('change', () => {
+      if (getThemePref() === 'system') applyTheme('system');
+    });
+
+    function getPlatformTag(s) {
+      return (s.socialMedia && s.socialMedia.platform) || s.category || 'YouTube Shorts';
+    }
+    function getStoryTags(s) {
+      const platform = getPlatformTag(s);
+      const list = [platform, ...(s.tags || [])];
+      return [...new Set(list.filter(Boolean))];
+    }
+
+    function renderTagFilters() {
+      const allTags = new Set();
+      stories.forEach(s => getStoryTags(s).forEach(t => allTags.add(t)));
+      const tags = ['All', ...allTags];
+      tagFilterBar.innerHTML = tags.map(tag => {
+        const isSelected = activeTag === tag;
+        const cls = isSelected
+          ? 'bg-studio-accent text-white'
+          : 'bg-studio-surface text-studio-subtle hover:bg-studio-tonal shadow-m3';
+        return `<button type="button" data-tag-filter="${tag.replace(/"/g, '&quot;')}" class="tag-filter-btn px-2.5 py-1 rounded-full text-[11px] font-medium transition cursor-pointer ${cls}">${tag === 'All' ? 'All Tags' : tag}</button>`;
+      }).join('');
+
+      tagFilterBar.querySelectorAll('.tag-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const clicked = btn.dataset.tagFilter;
+          activeTag = (clicked === activeTag && clicked !== 'All') ? 'All' : clicked;
+          renderTagFilters();
+          renderStories();
+        });
+      });
+
+      tagFilterBar.classList.toggle('max-h-[28px]', !tagsExpanded);
+      tagFilterBar.classList.toggle('overflow-hidden', !tagsExpanded);
+      requestAnimationFrame(() => {
+        if (!tagToggleBtn) return;
+        const hasOverflow = tagFilterBar.scrollHeight > 34;
+        tagToggleBtn.classList.toggle('hidden', !hasOverflow && !tagsExpanded);
+        tagToggleBtn.textContent = tagsExpanded ? 'Less' : 'Show more';
+      });
+    }
+
+    tagToggleBtn?.addEventListener('click', () => {
+      tagsExpanded = !tagsExpanded;
+      renderTagFilters();
+    });
+
+    const VIEW_META = {
+      All:        ['All Stories', 'Open any card via its expand button to preview video, assets, and export.'],
+      Ready:      ['Ready Videos', 'Finalized 3D Shorts approved and ready to publish.'],
+      Preview:    ['Preview & Review', 'Newly built videos ready for your review before marking Ready to publish.'],
+      Todo:       ['To Still Work', 'Scripted stories and pilot demos queued for full 60s production.'],
+      Scripted:   ['Scripted', 'Approved 1-minute scripts waiting to be built in Three.js.'],
+      Demo:       ['Pilot Demos', 'Short visual & audio proof-of-concept scenes.'],
+      Downloaded: ['Downloaded Videos', 'Stories with exported video files found in your download folder.']
+    };
+
+    const STATUS_STYLES = {
+      Ready:    'text-studio-subtle',
+      Preview:  'text-studio-ink',
+      Demo:     'text-studio-muted',
+      Scripted: 'text-studio-muted'
+    };
+
+    function updateCounts() {
+      const ready = stories.filter(s => s.status === 'Ready').length;
+      const preview = stories.filter(s => s.status === 'Preview').length;
+      const todo = stories.filter(s => s.status !== 'Ready' && s.status !== 'Preview').length;
+      const downloaded = stories.filter(s => Boolean(s.downloaded)).length;
+      document.getElementById('countAll').textContent = stories.length;
+      document.getElementById('countReady').textContent = ready;
+      document.getElementById('countPreview').textContent = preview;
+      document.getElementById('countTodo').textContent = todo;
+      document.getElementById('countScripted').textContent = stories.filter(s => s.status === 'Scripted').length;
+      document.getElementById('countDemo').textContent = stories.filter(s => s.status === 'Demo').length;
+      document.getElementById('countDownloaded').textContent = downloaded;
+      document.getElementById('kpiTotal').textContent = stories.length;
+      document.getElementById('kpiReady').textContent = ready;
+      document.getElementById('kpiTodo').textContent = todo;
+    }
+
+    function updateNavStyles() {
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        const isSelected = btn.dataset.nav === activeFilter;
+        btn.classList.toggle('bg-studio-accentSoft', isSelected);
+        btn.classList.toggle('text-studio-accent', isSelected);
+        btn.classList.toggle('font-semibold', isSelected);
+        btn.classList.toggle('text-studio-subtle', !isSelected);
+        btn.classList.toggle('hover:bg-studio-tonal', !isSelected);
+      });
+    }
+
+    function renderStories() {
+      const q = searchBox.value.trim().toLowerCase();
+      const [heading, sub] = VIEW_META[activeFilter] || VIEW_META.All;
+      viewHeading.textContent = heading;
+      viewSubheading.textContent = sub;
+
+      const getCreatedTs = s => {
+        if (s.createdAt) return s.createdAt;
+        const ts = Date.parse(s.createdAt || s.date || '');
+        return Number.isFinite(ts) ? ts : 0;
+      };
+      const getUpdatedTs = s => {
+        if (s.updatedAt) return s.updatedAt;
+        const logTs = Array.isArray(s.changelog) && s.changelog.length
+          ? Math.max(...s.changelog.map(c => Date.parse(c.date || '') || 0))
+          : 0;
+        return Math.max(logTs, getCreatedTs(s));
+      };
+
+      const filtered = stories.filter(s => {
+        const matchFilter =
+          activeFilter === 'All' ? true :
+          activeFilter === 'Todo' ? (s.status !== 'Ready' && s.status !== 'Preview') :
+          activeFilter === 'Downloaded' ? Boolean(s.downloaded) :
+          s.status === activeFilter;
+        const storyTags = getStoryTags(s);
+        const matchTag = activeTag === 'All' || storyTags.includes(activeTag);
+        const hay = `${s.episode} ${s.title} ${s.category || ''} ${s.theme} ${storyTags.join(' ')} ${s.summary} ${s.characters.map(c => c.name).join(' ')}`.toLowerCase();
+        return matchFilter && matchTag && (!q || hay.includes(q));
+      }).sort((a, b) => {
+        if (sortBy === 'created-desc') return getCreatedTs(b) - getCreatedTs(a);
+        if (sortBy === 'created-asc') return getCreatedTs(a) - getCreatedTs(b);
+        return getUpdatedTs(b) - getUpdatedTs(a);
+      });
+
+      if (!filtered.length) {
+        storyList.innerHTML = `
+          <div class="bg-studio-surface rounded-xl p-10 text-center space-y-3 shadow-m3">
+            <div class="text-sm text-studio-muted">No stories match this filter yet.</div>
+            <button type="button" id="resetFiltersBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-studio-accentSoft text-studio-accent hover:bg-studio-accent hover:text-white transition cursor-pointer">
+              <span class="ms-icon text-[15px]">filter_alt_off</span>
+              Reset Filters
+            </button>
+          </div>`;
+        document.getElementById('resetFiltersBtn')?.addEventListener('click', () => {
+          activeFilter = 'All';
+          activeTag = 'All';
+          searchBox.value = '';
+          updateNavStyles();
+          renderTagFilters();
+          renderStories();
+        });
+        return;
+      }
+
+      storyList.innerHTML = filtered.map((s, idx) => {
+        const hasPlayer = Boolean(s.playerUrl);
+        const keepOpen = idx < 2;
+        const badgeClass = STATUS_STYLES[s.status] || 'bg-studio-tonal text-studio-subtle';
+        const platformTag = getPlatformTag(s);
+        const extraTagsHtml = getStoryTags(s).map(tag => {
+          const isTagActive = activeTag === tag;
+          const tagCls = isTagActive
+            ? 'bg-studio-accent text-white'
+            : 'bg-studio-tonal text-studio-subtle hover:bg-studio-accentSoft hover:text-studio-accent';
+          return `<button type="button" data-card-tag="${tag.replace(/"/g, '&quot;')}" class="card-tag-btn text-[10.5px] font-medium px-2 py-0.5 rounded-md transition cursor-pointer ${tagCls}">${tag}</button>`;
+        }).join('');
+
+        const charsHtml = s.characters.map(c => `
+          <div class="text-xs leading-relaxed text-studio-subtle bg-studio-surface rounded-lg px-3 py-2">
+            <span class="font-semibold text-studio-ink">${c.name}</span> — ${c.role}
+          </div>
+        `).join('');
+
+        const scriptHtml = s.script.map(b => `
+          <div class="text-xs leading-relaxed pl-3 border-l-2 border-studio-tonal space-y-0.5">
+            <div class="font-semibold text-studio-ink text-[11px]">${b.time} • ${b.speaker}</div>
+            <div class="text-studio-subtle">${b.line}</div>
+          </div>
+        `).join('');
+
+        const sm = s.socialMedia || {
+          platform: s.category || 'YouTube Shorts',
+          uploadTitle: `${s.title} #shorts`,
+          description: s.summary,
+          keywords: (s.tags || []).join(', ')
+        };
+
+        const socialHtml = `
+          <div class="bg-studio-canvas rounded-xl p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-studio-muted flex items-center gap-1.5">
+                <span class="ms-icon text-[15px]">share</span>
+                Social Media Pack • ${sm.platform}
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              <div class="bg-studio-surface rounded-lg p-2.5">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-studio-muted">Video Title</span>
+                  <button type="button" data-copy="${encodeURIComponent(sm.uploadTitle)}" class="copy-btn inline-flex items-center gap-1 px-2 py-0.5 rounded bg-studio-accentSoft hover:bg-studio-accent hover:text-white text-studio-accent text-[11px] font-semibold cursor-pointer transition">
+                    <span class="ms-icon text-[13px]">content_copy</span>Copy
+                  </button>
+                </div>
+                <div class="text-xs font-medium text-studio-ink select-all">${sm.uploadTitle}</div>
+              </div>
+
+              <div class="bg-studio-surface rounded-lg p-2.5">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-studio-muted">Description &amp; Hashtags</span>
+                  <button type="button" data-copy="${encodeURIComponent(sm.description)}" class="copy-btn inline-flex items-center gap-1 px-2 py-0.5 rounded bg-studio-accentSoft hover:bg-studio-accent hover:text-white text-studio-accent text-[11px] font-semibold cursor-pointer transition">
+                    <span class="ms-icon text-[13px]">content_copy</span>Copy
+                  </button>
+                </div>
+                <pre class="text-xs text-studio-subtle whitespace-pre-wrap font-sans leading-relaxed select-all">${sm.description}</pre>
+              </div>
+            </div>
+          </div>
+        `;
+
+        const studioTagsHtml = `
+          <details class="bg-studio-canvas rounded-xl">
+            <summary class="cursor-pointer select-none px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-studio-muted flex items-center justify-between">
+              <span class="flex items-center gap-1.5">
+                <span class="ms-icon text-[15px]">sell</span>
+                Studio Tags &amp; Keywords
+              </span>
+              <span class="ms-icon text-[16px]">expand_more</span>
+            </summary>
+            <div class="px-3.5 pb-3.5 pt-1 space-y-2">
+              <div class="bg-studio-surface rounded-lg p-2.5 flex items-start justify-between gap-2">
+                <div class="text-xs text-studio-subtle select-all">${sm.keywords}</div>
+                <button type="button" data-copy="${encodeURIComponent(sm.keywords)}" class="copy-btn shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-studio-tonal hover:bg-studio-surface text-studio-subtle hover:text-studio-ink text-[11px] font-semibold cursor-pointer transition">
+                  <span class="ms-icon text-[13px]">content_copy</span>Copy
+                </button>
+              </div>
+            </div>
+          </details>
+        `;
+
+        const changelogHtml = (s.changelog || []).map(log => `
+          <div class="text-xs leading-relaxed flex items-start gap-2.5 bg-studio-surface rounded-lg px-3 py-2">
+            <span class="shrink-0 text-[10.5px] font-bold px-2 py-0.5 rounded bg-studio-tonal text-studio-subtle">${log.version}</span>
+            <div class="text-studio-subtle"><span class="text-studio-muted font-medium">${log.date}</span> — ${log.note}</div>
+          </div>
+        `).join('');
+
+        const videoPaneHtml = hasPlayer
+          ? `
+            <div class="w-full lg:w-[300px] shrink-0 flex flex-col items-center gap-2.5">
+              <div class="relative w-full max-w-[300px] aspect-[9/16] bg-slate-950 rounded-2xl overflow-hidden shadow-m3">
+                <iframe data-src="${s.playerUrl}" src="${keepOpen ? s.playerUrl : ''}" scrolling="no" class="w-full h-full border-0 block overflow-hidden"></iframe>
+                <a href="${s.playerUrl}" target="_blank" title="Open Fullscreen"
+                  class="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-slate-900/65 hover:bg-slate-900/90 backdrop-blur text-white flex items-center justify-center transition">
+                  <span class="ms-icon text-[17px]">open_in_new</span>
+                </a>
+              </div>
+            </div>
+          `
+          : `
+            <div class="w-full lg:w-[300px] shrink-0 flex flex-col items-center justify-center bg-studio-canvas rounded-2xl p-6 text-center min-h-[240px]">
+              <div class="w-10 h-10 rounded-full bg-studio-tonal text-studio-muted flex items-center justify-center mb-2">
+                <span class="ms-icon">edit_note</span>
+              </div>
+              <div class="text-sm font-semibold text-studio-ink">Script Ready for 3D Production</div>
+              <p class="text-xs text-studio-muted mt-1 max-w-xs">
+                Queued in "To Work". Ask to build its 3D scene &amp; neural voiceovers when ready.
+              </p>
+            </div>
+          `;
+
+        const thumbFilename = `${s.id}-thumbnail${s.thumbnail && s.thumbnail.endsWith('.png') ? '.png' : '.jpg'}`;
+        const hasThumbFile = Boolean(s.thumbnail) && s.thumbnailExists !== false;
+
+        const thumbnailCardHtml = `
+          <details class="bg-studio-canvas rounded-xl">
+            <summary class="cursor-pointer select-none px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-studio-muted flex items-center justify-between">
+              <span class="flex items-center gap-1.5">
+                <span class="ms-icon text-[15px]">image</span>
+                Thumbnail (Optional)
+              </span>
+              <span class="ms-icon text-[16px]">expand_more</span>
+            </summary>
+            <div class="px-3.5 pb-3.5 pt-1 flex flex-col sm:flex-row items-center gap-3">
+              <div class="relative aspect-[9/16] w-24 shrink-0 rounded-lg overflow-hidden bg-studio-surface flex items-center justify-center">
+                ${s.thumbnail ? `
+                  <img src="${s.thumbnail}" alt="${s.title} thumbnail" class="w-full h-full object-cover"
+                    onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
+                  <div class="hidden flex-col items-center justify-center text-center p-2 gap-1 text-studio-muted">
+                    <span class="ms-icon text-[20px]">image</span>
+                    <span class="text-[10px] leading-snug">No file</span>
+                  </div>
+                ` : `
+                  <div class="flex flex-col items-center justify-center text-center p-2 gap-1 text-studio-muted">
+                    <span class="ms-icon text-[20px]">image</span>
+                    <span class="text-[10px] leading-snug">None</span>
+                  </div>
+                `}
+              </div>
+              <div class="flex-1 space-y-2 text-xs">
+                <div class="text-studio-subtle">${hasThumbFile ? 'Thumbnail ready for upload.' : 'Optional — add thumbnail.jpg in episode folder if needed.'}</div>
+                ${hasThumbFile ? `
+                  <a href="${s.thumbnail}" download="${thumbFilename}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-studio-accent hover:bg-studio-accentHover text-white transition cursor-pointer">
+                    <span class="ms-icon text-[15px]">download</span>
+                    Download Thumbnail
+                  </a>
+                ` : ''}
+              </div>
+            </div>
+          </details>
+        `;
+
+        const fileDetails = s.downloadedFileDetails || (s.downloadedFiles || []).map(name => ({ name, sizeLabel: '' }));
+        const filesSummary = fileDetails.map(f => f.sizeLabel ? `${f.name} (${f.sizeLabel})` : f.name).join(', ');
+        const detailExportBarHtml = (hasPlayer || fileDetails.length) ? `
+          <div class="bg-studio-canvas rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="ms-icon text-[18px] shrink-0 ${s.downloaded ? 'text-[var(--ok-ink)]' : 'text-studio-muted'}">${s.downloaded ? 'download_done' : 'movie'}</span>
+              <div class="min-w-0">
+                <div class="text-[10.5px] font-bold uppercase tracking-wider ${s.downloaded ? 'text-[var(--ok-ink)]' : 'text-studio-muted'}">${s.downloaded ? 'Downloaded • Ready to Upload' : 'Not Downloaded Yet'}</div>
+                <div class="text-xs font-medium text-studio-ink truncate">${fileDetails.length ? filesSummary : 'Export YouTube-ready 1080p MP4'}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${fileDetails.length ? `
+                <button type="button" data-reveal-file="${fileDetails[0].name.replace(/"/g, '&quot;')}" class="reveal-file-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-studio-surface hover:bg-studio-tonal text-studio-ink transition cursor-pointer">
+                  <span class="ms-icon text-[15px]">folder_open</span>
+                  Show File
+                </button>
+              ` : ''}
+              ${hasPlayer ? `
+                <button type="button" data-story-id="${s.id}" class="download-video-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-studio-accent hover:bg-studio-accentHover text-white transition cursor-pointer">
+                  <span class="ms-icon text-[15px]">download</span>
+                  ${s.downloaded ? 'Re-Export MP4' : 'Download MP4'}
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        ` : '';
+
+        const downloadedBadgeHtml = s.downloaded
+          ? `<span class="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ok-ink)]"><span class="ms-icon text-[13px]">download_done</span>Downloaded${s.downloadedSizeLabel ? ` (${s.downloadedSizeLabel})` : ''}</span>`
+          : (hasPlayer ? `<span class="inline-flex items-center gap-1 text-[11px] text-studio-muted"><span class="ms-icon text-[13px]">cloud_download</span>Not Downloaded</span>` : '');
+
+        return `
+          <details ${keepOpen ? 'open' : ''} class="story-card group bg-studio-surface rounded-xl shadow-m3 hover:shadow-m3-hover open:shadow-m3-hover transition-all">
+            <summary class="select-none px-4 py-3 flex items-center justify-between gap-3">
+              <div class="space-y-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-studio-muted">
+                  <span class="font-bold uppercase tracking-wider text-studio-subtle">${s.episode}</span>
+                  <span class="font-semibold">${s.version || 'v1.0'}</span>
+                  <span>•</span>
+                  <span class="font-semibold ${badgeClass}">${s.status}</span>
+                  ${downloadedBadgeHtml ? `<span>•</span>${downloadedBadgeHtml}` : ''}
+                  <span>•</span>
+                  <span>${platformTag}</span>
+                  <span>•</span>
+                  <span class="inline-flex items-center gap-0.5">
+                    <span class="ms-icon text-[13px]">schedule</span>${s.duration}
+                  </span>
+                </div>
+                <div class="flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-2 min-w-0">
+                  <h2 class="text-sm sm:text-base font-bold text-studio-ink shrink-0">${s.title}</h2>
+                  <p class="text-xs text-studio-muted truncate">${s.summary}</p>
+                </div>
+              </div>
+
+              <button type="button" aria-label="Toggle story details" title="Expand / Collapse" class="story-toggle-btn shrink-0 w-8 h-8 rounded-lg bg-studio-tonal hover:bg-studio-accentSoft text-studio-subtle hover:text-studio-accent flex items-center justify-center group-open:rotate-180 transition-all cursor-pointer">
+                <span class="ms-icon">expand_more</span>
+              </button>
+            </summary>
+
+            <div class="px-4 sm:px-5 pb-4 pt-2 flex flex-col lg:flex-row gap-4 items-start">
+              <div class="flex-1 space-y-2.5 min-w-0 w-full">
+                ${s.status === 'Preview' ? `
+                <div class="bg-studio-accentSoft rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="ms-icon text-studio-accent text-[18px]">rate_review</span>
+                    <div class="text-xs text-studio-ink font-medium">In Preview — review the video, then approve to publish.</div>
+                  </div>
+                  <button type="button" data-approve-id="${s.id}" class="approve-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-studio-accent hover:bg-studio-accentHover text-white text-xs font-semibold transition cursor-pointer shrink-0">
+                    <span class="ms-icon text-[15px]">check_circle</span>
+                    Mark Ready to Publish
+                  </button>
+                </div>` : ''}
+                ${detailExportBarHtml}
+                ${socialHtml}
+                ${studioTagsHtml}
+                ${thumbnailCardHtml}
+
+                <details class="bg-studio-canvas rounded-xl">
+                  <summary class="cursor-pointer select-none px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-studio-muted flex items-center justify-between">
+                    <span class="flex items-center gap-1.5">
+                      <span class="ms-icon text-[15px]">article</span>
+                      Narration &amp; Script (${s.script.length} beats) — Show More
+                    </span>
+                    <span class="ms-icon text-[16px]">expand_more</span>
+                  </summary>
+                  <div class="px-3.5 pb-3.5 pt-1 space-y-2.5">
+                    ${scriptHtml}
+                  </div>
+                </details>
+
+                <details class="bg-studio-canvas rounded-xl">
+                  <summary class="cursor-pointer select-none px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-studio-muted flex items-center justify-between">
+                    <span class="flex items-center gap-1.5">
+                      <span class="ms-icon text-[15px]">group</span>
+                      Characters (${s.characters.length})
+                    </span>
+                    <span class="ms-icon text-[16px]">expand_more</span>
+                  </summary>
+                  <div class="px-3.5 pb-3.5 pt-1 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+                    ${charsHtml}
+                  </div>
+                </details>
+
+                ${changelogHtml ? `
+                <details class="bg-studio-canvas rounded-xl">
+                  <summary class="cursor-pointer select-none px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-studio-muted flex items-center justify-between">
+                    <span class="flex items-center gap-1.5">
+                      <span class="ms-icon text-[15px]">history</span>
+                      Version Audit Log (${s.changelog.length})
+                    </span>
+                    <span class="ms-icon text-[16px]">expand_more</span>
+                  </summary>
+                  <div class="px-3.5 pb-3.5 pt-1 space-y-1.5">
+                    ${changelogHtml}
+                  </div>
+                </details>` : ''}
+              </div>
+
+              ${videoPaneHtml}
+            </div>
+          </details>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.card-tag-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const clicked = btn.dataset.cardTag;
+          activeTag = (clicked === activeTag) ? 'All' : clicked;
+          renderTagFilters();
+          renderStories();
+        });
+      });
+
+      document.querySelectorAll('.download-video-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const card = btn.closest('.story-card');
+          const iframe = card && card.querySelector('iframe');
+          const story = stories.find(item => item.id === btn.dataset.storyId);
+          if (story && iframe) {
+            openExportModal(story, iframe);
+          }
+        });
+      });
+
+      document.querySelectorAll('.reveal-file-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const filename = btn.dataset.revealFile;
+          if (!filename || window.location.protocol === 'file:') return;
+          fetch('/api/download-folder/reveal', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename })
+          }).catch(() => {});
+        });
+      });
+
+      document.querySelectorAll('.approve-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.approveId;
+          btn.disabled = true;
+          try {
+            const res = await fetch('/api/stories/status', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id, status: 'Ready' })
+            });
+            if (res.ok) await syncFromServer(true);
+          } catch (_) {
+            btn.disabled = false;
+          }
+        });
+      });
+
+      document.querySelectorAll('.copy-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const text = decodeURIComponent(btn.dataset.copy || '');
+          try {
+            await navigator.clipboard.writeText(text);
+            btn.innerHTML = '<span class="ms-icon text-[13px]">check</span>Copied';
+            setTimeout(() => {
+              btn.innerHTML = '<span class="ms-icon text-[13px]">content_copy</span>Copy';
+            }, 1500);
+          } catch (_) {}
+        });
+      });
+
+      document.querySelectorAll('.story-card').forEach(card => {
+        const summary = card.querySelector(':scope > summary');
+        const toggleBtn = card.querySelector('.story-toggle-btn');
+        if (toggleBtn) {
+          toggleBtn.addEventListener('click', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            card.open = !card.open;
+          });
+        }
+        if (summary) {
+          summary.addEventListener('click', e => {
+            if (!e.target.closest('.story-toggle-btn')) {
+              e.preventDefault();
+            }
+          });
+        }
+        card.addEventListener('toggle', () => {
+          const iframe = card.querySelector('iframe[data-src]');
+          if (!iframe) return;
+          if (card.open) {
+            if (!iframe.getAttribute('src')) iframe.setAttribute('src', iframe.dataset.src);
+          } else {
+            iframe.setAttribute('src', '');
+          }
+        });
+      });
+    }
+
+    const mobileNavBtn = document.getElementById('mobileNavBtn');
+    const mobileNavBackdrop = document.getElementById('mobileNavBackdrop');
+    const sidebarNav = document.getElementById('sidebarNav');
+
+    // Export Modal State & Logic
+    const exportModal = document.getElementById('exportModal');
+    const exportPreviewIframe = document.getElementById('exportPreviewIframe');
+    const exportModalTitle = document.getElementById('exportModalTitle');
+    const exportModalSubtitle = document.getElementById('exportModalSubtitle');
+    const exportMetaDuration = document.getElementById('exportMetaDuration');
+    const exportMetaPlatform = document.getElementById('exportMetaPlatform');
+    const exportPresetList = document.getElementById('exportPresetList');
+    const exportDetailExt = document.getElementById('exportDetailExt');
+    const exportDetailSize = document.getElementById('exportDetailSize');
+    const exportDetailRes = document.getElementById('exportDetailRes');
+    const exportDetailCodec = document.getElementById('exportDetailCodec');
+    const exportDetailFolder = document.getElementById('exportDetailFolder');
+    const exportProgressWrap = document.getElementById('exportProgressWrap');
+    const exportProgressLabel = document.getElementById('exportProgressLabel');
+    const exportProgressPct = document.getElementById('exportProgressPct');
+    const exportProgressBar = document.getElementById('exportProgressBar');
+    const exportWarning = document.getElementById('exportWarning');
+    const exportCloseConfirm = document.getElementById('exportCloseConfirm');
+    const exportStartBtn = document.getElementById('exportStartBtn');
+    const exportCloseBtn = document.getElementById('exportCloseBtn');
+    const exportHeaderCloseBtn = document.getElementById('exportHeaderCloseBtn');
+    const exportKeepOpenBtn = document.getElementById('exportKeepOpenBtn');
+    const exportForceCloseBtn = document.getElementById('exportForceCloseBtn');
+
+    const EXPORT_PRESETS = [
+      { tag: '720p', label: '720p HD', w: 720, h: 1280, fps: 30, bps: 6000000, note: 'Fast upload • Good quality' },
+      { tag: '1080p', label: '1080p Social (Recommended)', w: 1080, h: 1920, fps: 30, bps: 14000000, note: 'Best for Shorts, Reels & TikTok' },
+      { tag: '1080p60', label: '1080p 60fps Max', w: 1080, h: 1920, fps: 60, bps: 20000000, note: 'Ultra-smooth motion • Larger file' }
+    ];
+
+    let activeExportStory = null;
+    let activeExportCardIframe = null;
+    let selectedExportTag = '1080p';
+    let isExportActive = false;
+    let exportPollTimer = null;
+
+    function parseDurationSeconds(dur) {
+      const num = parseFloat(String(dur || '58').replace(/[^0-9.]/g, ''));
+      return Number.isFinite(num) && num > 0 ? num : 58;
+    }
+
+    function estimateSizeMb(bps, durationSec) {
+      const totalBytes = ((bps + 192000) / 8) * durationSec * 0.42;
+      return `${Math.max(1, Math.round(totalBytes / (1024 * 1024)))} MB`;
+    }
+
+    function updateExportDetails() {
+      if (!activeExportStory) return;
+      const preset = EXPORT_PRESETS.find(p => p.tag === selectedExportTag) || EXPORT_PRESETS[1];
+      const durSec = parseDurationSeconds(activeExportStory.duration);
+      const isFileProto = window.location.protocol === 'file:';
+      exportDetailExt.textContent = isFileProto ? '.webm (VP9 + Opus)' : '.mp4 (H.264 + AAC)';
+      exportDetailSize.textContent = `~${estimateSizeMb(preset.bps, durSec)}`;
+      exportDetailRes.textContent = `${preset.w}×${preset.h} • ${preset.fps} fps`;
+      exportDetailCodec.textContent = isFileProto ? 'Direct browser capture' : 'yuv420p • 192 kbps • +faststart';
+      exportDetailFolder.textContent = downloadDirText.textContent || 'Default Downloads';
+
+      exportPresetList.innerHTML = EXPORT_PRESETS.map(p => {
+        const isSel = p.tag === selectedExportTag;
+        const est = estimateSizeMb(p.bps, durSec);
+        const cardCls = isSel
+          ? 'bg-studio-accentSoft ring-2 ring-studio-accent'
+          : 'bg-studio-canvas hover:bg-studio-tonal';
+        return `
+          <button type="button" data-export-preset="${p.tag}" class="export-preset-btn w-full text-left rounded-xl p-3 flex items-center justify-between gap-3 transition cursor-pointer ${cardCls}">
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-studio-ink">${p.label}</div>
+              <div class="text-[11px] text-studio-muted">${p.w}×${p.h} • ${p.fps} fps • ${p.note}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-xs font-bold ${isSel ? 'text-studio-accent' : 'text-studio-ink'}">${isFileProto ? '.webm' : '.mp4'}</div>
+              <div class="text-[10.5px] text-studio-muted">~${est}</div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      exportPresetList.querySelectorAll('.export-preset-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          if (isExportActive) return;
+          selectedExportTag = b.dataset.exportPreset;
+          updateExportDetails();
+        });
+      });
+    }
+
+    function openExportModal(story, cardIframe) {
+      activeExportStory = story;
+      activeExportCardIframe = cardIframe;
+      selectedExportTag = '1080p';
+      isExportActive = false;
+      if (exportPollTimer) { clearInterval(exportPollTimer); exportPollTimer = null; }
+
+      exportModalTitle.textContent = `${story.episode} — ${story.title}`;
+      exportModalSubtitle.textContent = `${story.version || 'v1.0'} • Ready for social media export`;
+      exportMetaDuration.textContent = story.duration || '58s';
+      exportMetaPlatform.textContent = getPlatformTag(story);
+
+      if (story.playerUrl) {
+        exportPreviewIframe.setAttribute('src', story.playerUrl);
+      }
+
+      exportProgressWrap.classList.add('hidden');
+      exportWarning.classList.add('hidden');
+      exportCloseConfirm.classList.add('hidden');
+      exportProgressBar.style.width = '0%';
+      exportProgressPct.textContent = '0%';
+      exportStartBtn.disabled = false;
+      exportStartBtn.innerHTML = '<span class="ms-icon text-[16px]">download</span>Start Download';
+
+      updateExportDetails();
+      exportModal.classList.remove('hidden');
+      exportModal.classList.add('flex');
+    }
+
+    function closeExportModal(force = false) {
+      if (isExportActive && !force) {
+        exportCloseConfirm.classList.remove('hidden');
+        return;
+      }
+      if (exportPollTimer) { clearInterval(exportPollTimer); exportPollTimer = null; }
+      isExportActive = false;
+      exportPreviewIframe.setAttribute('src', '');
+      exportModal.classList.add('hidden');
+      exportModal.classList.remove('flex');
+    }
+
+    exportCloseBtn.addEventListener('click', () => closeExportModal(false));
+    exportHeaderCloseBtn.addEventListener('click', () => closeExportModal(false));
+    exportKeepOpenBtn.addEventListener('click', () => exportCloseConfirm.classList.add('hidden'));
+    exportForceCloseBtn.addEventListener('click', () => closeExportModal(true));
+    exportModal.addEventListener('click', e => {
+      if (e.target === exportModal) closeExportModal(false);
+    });
+
+    exportStartBtn.addEventListener('click', () => {
+      if (isExportActive || !activeExportStory || !activeExportCardIframe) return;
+      const iframe = activeExportCardIframe;
+      if (!iframe.getAttribute('src') && iframe.dataset.src) {
+        iframe.setAttribute('src', iframe.dataset.src);
+      }
+
+      const runExport = () => {
+        try {
+          const doc = iframe.contentDocument || iframe.contentWindow.document;
+          const dlBtn = doc.querySelector('#dlBtn');
+          const opt = doc.querySelector(`.dl-opt[data-tag="${selectedExportTag}"]`) || doc.querySelector('.dl-opt[data-tag="1080p"]') || doc.querySelector('.dl-opt') || dlBtn;
+          if (!opt) return;
+
+          opt.click();
+          isExportActive = true;
+          exportCloseConfirm.classList.add('hidden');
+          exportProgressWrap.classList.remove('hidden');
+          exportWarning.classList.remove('hidden');
+          exportStartBtn.disabled = true;
+          exportStartBtn.innerHTML = '<span class="ms-icon text-[16px]">hourglass_top</span>Exporting...';
+
+          const durSec = parseDurationSeconds(activeExportStory.duration);
+          const startedAt = Date.now();
+
+          exportPollTimer = setInterval(() => {
+            const elapsed = (Date.now() - startedAt) / 1000;
+            const stillBusy = dlBtn && dlBtn.disabled;
+            if (!stillBusy && elapsed >= 2) {
+              clearInterval(exportPollTimer);
+              exportPollTimer = null;
+              isExportActive = false;
+              exportWarning.classList.add('hidden');
+              exportCloseConfirm.classList.add('hidden');
+              exportProgressBar.style.width = '100%';
+              exportProgressPct.textContent = '100%';
+              exportProgressLabel.textContent = 'Completed! Saved to Download Folder.';
+              exportStartBtn.disabled = false;
+              exportStartBtn.innerHTML = '<span class="ms-icon text-[16px]">check</span>Export Again';
+              syncFromServer(true);
+            } else if (elapsed < durSec) {
+              const pct = Math.min(84, Math.round((elapsed / durSec) * 84));
+              exportProgressBar.style.width = `${pct}%`;
+              exportProgressPct.textContent = `${pct}%`;
+              exportProgressLabel.textContent = `Recording 3D scene (${Math.floor(elapsed)}s / ${Math.round(durSec)}s)...`;
+            } else {
+              const transcodePct = Math.min(97, 85 + Math.floor((elapsed - durSec) * 1.5));
+              exportProgressBar.style.width = `${transcodePct}%`;
+              exportProgressPct.textContent = `${transcodePct}%`;
+              exportProgressLabel.textContent = 'Transcoding to YouTube-ready MP4...';
+            }
+          }, 400);
+        } catch (_) {}
+      };
+
+      if (iframe.contentDocument && iframe.contentDocument.readyState === 'complete') {
+        runExport();
+      } else {
+        iframe.addEventListener('load', runExport, { once: true });
+      }
+    });
+
+    const sidebarCollapseBtn = document.getElementById('sidebarCollapseBtn');
+    const sidebarCollapseIcon = document.getElementById('sidebarCollapseIcon');
+
+    function applyNavCollapsed(collapsed) {
+      if (!sidebarNav) return;
+      sidebarNav.classList.toggle('is-collapsed', collapsed);
+      if (sidebarCollapseIcon) {
+        sidebarCollapseIcon.textContent = collapsed ? 'chevron_right' : 'chevron_left';
+      }
+      if (sidebarCollapseBtn) {
+        sidebarCollapseBtn.title = collapsed ? 'Expand Navigation' : 'Collapse Navigation';
+      }
+    }
+
+    applyNavCollapsed(localStorage.getItem('social-studio-nav-collapsed') === '1');
+    sidebarCollapseBtn?.addEventListener('click', () => {
+      const next = !sidebarNav.classList.contains('is-collapsed');
+      localStorage.setItem('social-studio-nav-collapsed', next ? '1' : '0');
+      applyNavCollapsed(next);
+    });
+
+    window.addEventListener('resize', () => {
+      if (!tagToggleBtn || !tagFilterBar) return;
+      const hasOverflow = tagFilterBar.scrollHeight > 34;
+      tagToggleBtn.classList.toggle('hidden', !hasOverflow && !tagsExpanded);
+    });
+
+    function setMobileNav(open) {
+      if (!sidebarNav || !mobileNavBackdrop) return;
+      sidebarNav.classList.toggle('-translate-x-full', !open);
+      mobileNavBackdrop.classList.toggle('hidden', !open);
+    }
+
+    mobileNavBtn?.addEventListener('click', () => {
+      const isClosed = sidebarNav.classList.contains('-translate-x-full');
+      setMobileNav(isClosed);
+    });
+    mobileNavBackdrop?.addEventListener('click', () => setMobileNav(false));
+
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeFilter = btn.dataset.nav;
+        updateNavStyles();
+        renderStories();
+        setMobileNav(false);
+      });
+    });
+
+    searchBox.addEventListener('input', renderStories);
+    sortSelect?.addEventListener('change', () => {
+      sortBy = sortSelect.value;
+      renderStories();
+    });
+
+    async function syncFromServer(force = false) {
+      if (window.location.protocol === 'file:') return;
+      try {
+        const res = await fetch('/api/stories', { cache: 'no-store' });
+        if (!res.ok) return;
+        const fresh = await res.json();
+        const snap = storySnapshot(fresh);
+        if (force || snap !== lastSnapshot) {
+          lastSnapshot = snap;
+          stories = fresh;
+          updateCounts();
+          renderTagFilters();
+          renderStories();
+        }
+      } catch (_) {}
+    }
+
+    async function loadDownloadSettings() {
+      if (window.location.protocol === 'file:') {
+        downloadDirText.textContent = 'Run via Social Studio desktop app to configure';
+        return;
+      }
+      try {
+        const res = await fetch('/api/settings', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.downloadDir) {
+          downloadDirText.textContent = data.downloadDir;
+          downloadDirText.title = data.downloadDir;
+        }
+      } catch (_) {}
+    }
+
+    setDownloadDirBtn.addEventListener('click', async () => {
+      if (window.location.protocol === 'file:') return;
+      try {
+        const res = await fetch('/api/download-folder/select', { method: 'POST' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.downloadDir) {
+          downloadDirText.textContent = data.downloadDir;
+          downloadDirText.title = data.downloadDir;
+          syncFromServer(true);
+        }
+      } catch (_) {}
+    });
+
+    openDownloadDirBtn.addEventListener('click', () => {
+      if (window.location.protocol === 'file:') return;
+      fetch('/api/download-folder/open', { method: 'POST' }).catch(() => {});
+    });
+
+    syncBtn.addEventListener('click', () => syncFromServer(true));
+    setInterval(() => syncFromServer(false), 5000);
+
+    applyTheme(getThemePref());
+    updateCounts();
+    updateNavStyles();
+    renderTagFilters();
+    renderStories();
+    loadDownloadSettings();
+    syncFromServer(false);
+  </script>
+</body>
+</html>

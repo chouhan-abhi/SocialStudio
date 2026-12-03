@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jolly Sprouts Ep 1: Pop Goes the Colors! — Kids Rhyme</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,1,0" />
+  <link rel="stylesheet" href="../engine/player.css" />
+</head>
+<body>
+  <div id="stageWrap" class="stage-wrap landscape kids-mode">
+    <div id="mount"></div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { createStage, createExporter } from '../engine/stage.js';
+    import { createCritter, blinkEyes, animateSpeak, bounceSquash } from '../engine/characters.js';
+    import { createAudioEngine } from '../engine/audio.js';
+    import { mountHUD } from '../engine/hud.js';
+
+    const DURATION = 60.0;
+    const ASPECT = 16 / 9;
+    const stageWrap = document.getElementById('stageWrap');
+    const mount = document.getElementById('mount');
+
+    // 1. Bright, Sunny 16:9 Kids Stage
+    const { renderer, scene, camera } = createStage(mount, {
+      bgColor: '#7dd3fc',
+      fogDensity: 0.006,
+      fov: 44,
+      exposure: 1.25,
+      aspect: ASPECT
+    });
+
+    const hemiLight = new THREE.HemisphereLight('#ffffff', '#86efac', 1.15);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight('#fffbeb', 1.25);
+    sunLight.position.set(5, 9, 6);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    scene.add(sunLight);
+
+    // 2. Colorful Sunny Meadow Playground
+    const grass = new THREE.Mesh(
+      new THREE.CylinderGeometry(14, 14, 0.5, 48),
+      new THREE.MeshStandardMaterial({ color: '#7ae582', roughness: 0.85 })
+    );
+    grass.position.y = -0.25;
+    grass.receiveShadow = true;
+    scene.add(grass);
+
+    // Rolling pastel hills
+    [
+      [-5.5, -0.3, -6.5, 4.2, '#4ade80'],
+      [ 5.2, -0.2, -7.0, 4.6, '#34d399'],
+      [ 0.0, -0.4, -9.0, 5.5, '#6ee7b7']
+    ].forEach(([x, y, z, r, col]) => {
+      const hill = new THREE.Mesh(
+        new THREE.SphereGeometry(r, 24, 18),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 })
+      );
+      hill.scale.set(1.4, 0.55, 1.0);
+      hill.position.set(x, y, z);
+      hill.receiveShadow = true;
+      scene.add(hill);
+    });
+
+    // Giant Rainbow Arch in background
+    const rainbowColors = ['#ff4d6d', '#ff9f1c', '#ffd166', '#06d6a0', '#3a86ff', '#9b5de5'];
+    rainbowColors.forEach((col, i) => {
+      const arc = new THREE.Mesh(
+        new THREE.TorusGeometry(5.6 - i * 0.24, 0.13, 12, 48, Math.PI),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.35 })
+      );
+      arc.position.set(0, 0.2, -6.8);
+      scene.add(arc);
+    });
+
+    // Friendly Glowing Sun
+    const sunGroup = new THREE.Group();
+    sunGroup.position.set(5.2, 4.2, -7.2);
+    const sunCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.85, 24, 20),
+      new THREE.MeshBasicMaterial({ color: '#fde047' })
+    );
+    sunGroup.add(sunCore);
+    for (let i = 0; i < 8; i++) {
+      const ray = new THREE.Mesh(
+        new THREE.ConeGeometry(0.18, 0.48, 10),
+        new THREE.MeshBasicMaterial({ color: '#facc15' })
+      );
+      const a = (i / 8) * Math.PI * 2;
+      ray.position.set(Math.cos(a) * 1.15, Math.sin(a) * 1.15, 0);
+      ray.rotation.z = a - Math.PI / 2;
+      sunGroup.add(ray);
+    }
+    scene.add(sunGroup);
+
+    // Fluffy Drifting Clouds
+    const clouds = [];
+    [[-4.5, 3.8, -5.5, 1.0], [1.2, 4.4, -6.2, 0.85], [-1.5, 3.4, -4.8, 0.72]].forEach(([x, y, z, s]) => {
+      const cg = new THREE.Group();
+      const cMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 });
+      [[0, 0, 0, 0.55], [-0.45, -0.08, 0, 0.42], [0.48, -0.06, 0, 0.44]].forEach(([cx, cy, cz, cr]) => {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(cr, 16, 14), cMat);
+        puff.position.set(cx, cy, cz);
+        cg.add(puff);
+      });
+      cg.position.set(x, y, z);
+      cg.scale.setScalar(s);
+      scene.add(cg);
+      clouds.push({ g: cg, baseX: x });
+    });
+
+    // Colorful Stepping Stones & Toy Blocks
+    const padColors = ['#ff4d6d', '#ffd166', '#3a86ff', '#06d6a0', '#9b5de5'];
+    padColors.forEach((col, i) => {
+      const pad = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.48, 0.08, 24),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 })
+      );
+      pad.position.set(-2.2 + i * 1.1, 0.04, 1.2 + (i % 2) * 0.45);
+      pad.receiveShadow = true;
+      scene.add(pad);
+    });
+
+    // Meadow Tree on the left
+    const treeGroup = new THREE.Group();
+    treeGroup.position.set(-3.4, 0, -2.2);
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.26, 0.35, 1.9, 14),
+      new THREE.MeshStandardMaterial({ color: '#a16207', roughness: 0.85 })
+    );
+    trunk.position.y = 0.95;
+    trunk.castShadow = true;
+    treeGroup.add(trunk);
+    [
+      [0, 2.2, 0, 1.05, '#22c55e'],
+      [-0.65, 1.95, 0.25, 0.72, '#4ade80'],
+      [ 0.65, 1.95, 0.2,  0.75, '#16a34a']
+    ].forEach(([x, y, z, r, col]) => {
+      const leaf = new THREE.Mesh(
+        new THREE.SphereGeometry(r, 18, 16),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.75 })
+      );
+      leaf.position.set(x, y, z);
+      leaf.castShadow = true;
+      treeGroup.add(leaf);
+    });
+    scene.add(treeGroup);
+
+    // 3. Cute Chibi Critter Cast
+    const pip = createCritter(scene, {
+      type: 'bunny',
+      bodyColor: '#fff8f0',
+      bellyColor: '#ffb3c6',
+      accentColor: '#ff4d6d',
+      scale: 0.95
+    });
+    pip.root.position.set(-1.35, 0, 0.2);
+
+    const bongo = createCritter(scene, {
+      type: 'bear',
+      bodyColor: '#d98a4e',
+      bellyColor: '#ffe8d6',
+      accentColor: '#3a86ff',
+      scale: 1.05
+    });
+    bongo.root.position.set(0.0, 0, -0.1);
+
+    const coco = createCritter(scene, {
+      type: 'duck',
+      bodyColor: '#ffd166',
+      bellyColor: '#fff3b0',
+      accentColor: '#ff7b00',
+      scale: 0.90
+    });
+    coco.root.position.set(1.45, 0, 0.25);
+
+    // 4. Giant Glossy Learning Color Bubbles (Red, Yellow, Blue)
+    function makeBubble(color, x, y, z) {
+      const g = new THREE.Group();
+      const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(0.42, 24, 20),
+        new THREE.MeshStandardMaterial({
+          color,
+          roughness: 0.18,
+          metalness: 0.1,
+          emissive: color,
+          emissiveIntensity: 0.12
+        })
+      );
+      sphere.castShadow = true;
+      const shine = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 12, 10),
+        new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 })
+      );
+      shine.position.set(-0.14, 0.18, 0.32);
+      g.add(sphere, shine);
+      g.position.set(x, y, z);
+      scene.add(g);
+      return g;
+    }
+    const redBubble = makeBubble('#ff2a54', -0.4, 2.2, 0.4);
+    const yellowBubble = makeBubble('#ffd60a', 0.0, 2.5, 0.4);
+    const blueBubble = makeBubble('#2563eb', 1.2, 2.6, 0.4);
+
+    // Confetti Burst Particles for Finale
+    const confetti = [];
+    const confColors = ['#ff4d6d', '#ffd166', '#3a86ff', '#06d6a0', '#f15bb5'];
+    for (let i = 0; i < 42; i++) {
+      const piece = new THREE.Mesh(
+        new THREE.BoxGeometry(0.10, 0.10, 0.02),
+        new THREE.MeshBasicMaterial({ color: confColors[i % confColors.length] })
+      );
+      piece.visible = false;
+      scene.add(piece);
+      confetti.push({
+        mesh: piece,
+        x: (Math.random() - 0.5) * 4.5,
+        y: 2.5 + Math.random() * 2.5,
+        z: (Math.random() - 0.5) * 2.0,
+        vy: 0.6 + Math.random() * 0.9,
+        spin: 2 + Math.random() * 5
+      });
+    }
+
+    // 5. Voice Cues, Captions & Cartoon Sound Comedy SFX
+    const voiceClips = {
+      v1: new Audio('audio/01_hook.mp3'),
+      v2: new Audio('audio/02_red_comedy.mp3'),
+      v3: new Audio('audio/03_red_rhyme.mp3'),
+      v4: new Audio('audio/04_yellow_rhyme.mp3'),
+      v5: new Audio('audio/05_blue_comedy.mp3'),
+      v6: new Audio('audio/06_balance_gag.mp3'),
+      v7: new Audio('audio/07_finale.mp3')
+    };
+
+    const bgmTracks = {
+      jolly: new Audio('audio/bgm_jolly.wav'),
+      playtime: new Audio('audio/bgm_playtime.wav')
+    };
+
+    const voiceCues = [
+      { time: 0.5,  key: 'v1' },
+      { time: 6.5,  key: 'v2' },
+      { time: 14.5, key: 'v3' },
+      { time: 23.0, key: 'v4' },
+      { time: 31.5, key: 'v5' },
+      { time: 39.5, key: 'v6' },
+      { time: 49.0, key: 'v7' }
+    ];
+
+    const CAPTIONS = [
+      { start: 0.4,  end: 5.8,  text: "1, 2, 3 — bounce with me! Let's pop the colors on the tree!" },
+      { start: 6.4,  end: 13.8, text: "Whoa! Big RED bubble! BOING! Oopsie—right on Bongo's nose!" },
+      { start: 14.4, end: 22.2, text: "RED like a berry, bounce, bounce, POP! Can you say RED?" },
+      { start: 22.9, end: 30.8, text: "YELLOW like the sunshine, bright and round! Jump up high!" },
+      { start: 31.4, end: 38.8, text: "Quack, quack! Look up high — a shiny BLUE bubble in the sky!" },
+      { start: 39.4, end: 48.2, text: "Red, Yellow, Blue — I got all three! Wibble wobble... WHEEE!" },
+      { start: 48.9, end: 59.5, text: "Yay! RED, YELLOW, BLUE — you learned them too! Great job!" }
+    ];
+
+    const audioEngine = createAudioEngine({
+      duration: DURATION,
+      voiceClips,
+      bgmTracks,
+      voiceCues,
+      onScheduleSFX: (offsetSec, sfx) => {
+        const at = (t, fn) => { if (t >= offsetSec) fn(t - offsetSec); };
+        // Hook sparkle & bounce
+        at(0.2,  d => sfx.playXyloGliss(d));
+        at(2.1,  d => sfx.playBoing(d));
+        // Red comedy beat: slide whistle + bonk + squeak!
+        at(8.2,  d => sfx.playSlideWhistle(d, false));
+        at(10.0, d => sfx.playBonk(d));
+        at(10.25, d => sfx.playSqueak(d));
+        at(11.4, d => sfx.playBoing(d));
+        // Red rhyme pops
+        at(16.8, d => sfx.playPop(d, 540));
+        at(19.5, d => sfx.playXyloGliss(d));
+        // Yellow rhyme pops
+        at(25.2, d => sfx.playPop(d, 660));
+        at(28.0, d => sfx.playBoing(d));
+        // Blue duck quacks & pop
+        at(31.6, d => sfx.playQuack(d));
+        at(35.8, d => sfx.playPop(d, 780));
+        // Balance gag: wibble wobble + big boing + triple pop!
+        at(42.5, d => sfx.playSlideWhistle(d, true));
+        at(44.8, d => sfx.playBoing(d));
+        at(46.2, d => sfx.playPop(d, 520));
+        at(46.45, d => sfx.playPop(d, 660));
+        at(46.7, d => sfx.playPop(d, 820));
+        // Finale celebration!
+        at(49.2, d => sfx.playXyloGliss(d));
+        at(52.5, d => sfx.playQuack(d));
+        at(55.5, d => sfx.playXyloGliss(d));
+      }
+    });
+
+    const exporter = createExporter({
+      renderer,
+      camera,
+      mountEl: mount,
+      duration: DURATION,
+      audioEngine,
+      filenameBase: 'jolly-sprouts-ep1-pop-goes-the-colors',
+      brandTag: '@JollySproutsTV',
+      aspect: ASPECT
+    });
+
+    // 6. Camera & Animation Loop
+    let t = 0;
+    let lastNow = performance.now();
+
+    const hud = mountHUD({
+      stageEl: stageWrap,
+      title: 'Pop Goes the Colors! (Under 6)',
+      duration: DURATION,
+      brandTag: '@JollySproutsTV',
+      aspect: '16:9',
+      chapters: [
+        { t: 0,  label: '0:00 Hook' },
+        { t: 6,  label: '0:06 Red Comedy' },
+        { t: 14, label: '0:14 Red Rhyme' },
+        { t: 23, label: '0:23 Yellow' },
+        { t: 31, label: '0:31 Blue Duck' },
+        { t: 39, label: '0:39 Wobble Gag' },
+        { t: 49, label: '0:49 Finale' }
+      ],
+      soundOptions: [
+        { id: 'jolly', label: 'Jolly Marimba' },
+        { id: 'playtime', label: 'Playtime Glocks' }
+      ],
+      audioEngine,
+      exporter,
+      onJumpTo: sec => { t = Math.max(0, Math.min(DURATION, sec)); }
+    });
+
+    function updateCamera(time) {
+      let pos = [0, 1.65, 5.2], look = [0, 1.0, 0];
+      if (time < 6) {
+        pos = [0, 1.55, 5.4 - time * 0.08];
+        look = [0, 0.95, 0];
+      } else if (time < 14) {
+        // Focus on Bongo's red bubble comedy
+        pos = [0.2, 1.35, 3.6];
+        look = [0.0, 1.0, 0.0];
+      } else if (time < 22.5) {
+        // Pip + Red bubble rhyme
+        pos = [-1.1, 1.4, 3.9];
+        look = [-0.8, 1.05, 0.1];
+      } else if (time < 31) {
+        // Yellow sunshine bounce
+        pos = [0.0, 1.5, 4.4];
+        look = [0.0, 1.15, 0.1];
+      } else if (time < 39) {
+        // Coco Duck + Blue bubble
+        pos = [1.3, 1.45, 3.7];
+        look = [1.2, 1.05, 0.2];
+      } else if (time < 48.5) {
+        // Bongo balancing all 3!
+        pos = [0.0, 1.5, 4.1];
+        look = [0.0, 1.25, 0.1];
+      } else {
+        // Wide celebration pull-back!
+        const p = (time - 48.5) / 11.5;
+        pos = [Math.sin(p * 1.4) * 0.6, 1.75 + p * 0.3, 5.2 + p * 1.1];
+        look = [0, 1.05, 0];
+      }
+      camera.position.set(...pos);
+      camera.lookAt(...look);
+    }
+
+    function updateScene(time) {
+      sunGroup.rotation.z = time * 0.25;
+      clouds.forEach((c, i) => {
+        c.g.position.x = c.baseX + Math.sin(time * 0.25 + i) * 0.55;
+      });
+
+      // Rhythmic 116 BPM bounce!
+      bounceSquash(pip, time, 6.08, 0.18, 0.13);
+      bounceSquash(coco, time + 0.4, 6.08, 0.16, 0.12);
+
+      // Bongo has comedy wobble during 6–14s and 39–48s
+      if (time >= 8.2 && time < 12.0) {
+        const wobble = Math.sin(time * 18) * 0.25;
+        bongo.root.rotation.z = wobble;
+        bongo.root.position.y = Math.max(0, Math.sin(time * 12) * 0.15);
+      } else if (time >= 40.0 && time < 46.5) {
+        bongo.root.rotation.z = Math.sin(time * 14) * 0.22;
+        bounceSquash(bongo, time, 8.0, 0.12, 0.18);
+      } else {
+        bongo.root.rotation.z = 0;
+        bounceSquash(bongo, time + 0.2, 6.08, 0.16, 0.12);
+      }
+
+      // Friendly arm waves
+      pip.leftArm.rotation.z = 0.5 + Math.sin(time * 6) * 0.35;
+      pip.rightArm.rotation.z = -0.5 - Math.cos(time * 6) * 0.35;
+      coco.leftArm.rotation.z = 0.4 + Math.sin(time * 7) * 0.4;
+      coco.rightArm.rotation.z = -0.4 - Math.sin(time * 7) * 0.4;
+      bongo.leftArm.rotation.z = 0.45 + Math.cos(time * 5.5) * 0.35;
+      bongo.rightArm.rotation.z = -0.45 - Math.cos(time * 5.5) * 0.35;
+
+      // Blink & speak
+      [pip, bongo, coco].forEach((c, idx) => blinkEyes(c, time + idx * 0.9));
+      animateSpeak(pip, time, (time > 0.5 && time < 5.5) || (time > 14.5 && time < 30.5) || time > 49.0);
+      animateSpeak(bongo, time, (time > 6.5 && time < 13.5) || (time > 39.5 && time < 48.0));
+      animateSpeak(coco, time, time > 31.5 && time < 38.5);
+
+      // Color bubbles choreography
+      redBubble.visible = time >= 5.5 && time < 47.0;
+      if (time < 10.0) {
+        redBubble.position.set(-0.2, 1.9 + Math.sin(time * 4) * 0.25, 0.35);
+      } else if (time < 14.0) {
+        // Bounces off Bongo's nose!
+        redBubble.position.set(0.0, 1.35 + Math.abs(Math.sin((time - 10) * 6)) * 0.5, 0.45);
+      } else if (time < 39.5) {
+        redBubble.position.set(-1.35, 1.95 + Math.sin(time * 3.2) * 0.18, 0.25);
+      } else {
+        redBubble.position.set(-0.45, 2.05 + Math.sin(time * 8) * 0.15, 0.2);
+      }
+
+      yellowBubble.visible = time >= 22.0 && time < 47.0;
+      yellowBubble.position.set(
+        time < 39.5 ? 0.0 : 0.0,
+        (time < 39.5 ? 2.2 : 2.55) + Math.sin(time * 3.5 + 1) * 0.2,
+        0.25
+      );
+
+      blueBubble.visible = time >= 31.0 && time < 47.0;
+      blueBubble.position.set(
+        time < 39.5 ? 1.45 : 0.45,
+        (time < 39.5 ? 2.05 : 2.1) + Math.sin(time * 3.8 + 2) * 0.2,
+        0.25
+      );
+
+      // Confetti burst in finale (46.5s - 60s)
+      const showConfetti = time >= 46.5;
+      confetti.forEach(p => {
+        p.mesh.visible = showConfetti;
+        if (showConfetti) {
+          const dt = time - 46.5;
+          const yLoop = ((p.y - dt * p.vy) % 4.5 + 4.5) % 4.5;
+          p.mesh.position.set(p.x + Math.sin(dt * 2 + p.y) * 0.25, yLoop + 0.2, p.z);
+          p.mesh.rotation.set(dt * p.spin, dt * p.spin * 0.7, 0);
+        }
+      });
+
+      const cap = CAPTIONS.find(c => time >= c.start && time <= c.end);
+      const activeText = cap ? cap.text : '';
+
+      const flashVal = (time > 46.2 && time < 47.2) ? Math.sin((time - 46.2) * Math.PI) : 0;
+      return { flashVal, activeText };
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastNow) / 1000, 0.05);
+      lastNow = now;
+
+      if (hud.isPlaying && !hud.isPaused) {
+        t = Math.min(t + dt, DURATION);
+      }
+      audioEngine.tickVoiceCues(t, hud.isPlaying, hud.isPaused);
+
+      updateCamera(t);
+      const { flashVal, activeText } = updateScene(t);
+      renderer.render(scene, camera);
+      hud.update(t, activeText, flashVal);
+      exporter.compositeFrame(flashVal, activeText);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

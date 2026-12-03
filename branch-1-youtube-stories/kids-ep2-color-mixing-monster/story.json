@@ -1,0 +1,45 @@
+{
+  "id": "kids-ep2-color-mixing-monster",
+  "episode": "Kids Ep 02",
+  "version": "v1.1",
+  "title": "Rainbow Color Mix!",
+  "category": "YouTube Kids",
+  "theme": "Rainbow Colors, Rhymes & Comedy",
+  "status": "Preview",
+  "duration": "51s",
+  "date": "2026-12-02",
+  "tags": [
+    "YouTube Kids",
+    "Under 6",
+    "Rhymes & Music",
+    "Sound Comedy",
+    "Early Learning",
+    "Seamless Loop"
+  ],
+  "playerUrl": "../kids-ep2-color-mixing-monster/index.html",
+  "thumbnail": null,
+  "summary": "A silly wide-eyed monster mixes Red + Yellow = Orange, Blue + Yellow = Green, and Red + Blue = Purple to a fast hip-hop xylophone beat, looping seamlessly back to his giant red apple!",
+  "socialMedia": {
+    "platform": "YouTube Kids",
+    "uploadTitle": "The Color Mixing Monster! 🎨👾 Learn Colors Song for Kids #shorts #youtubekids",
+    "description": "Stop! Freeze! Look at the screen! Have you ever seen a monster turn GREEN?!\n\n🍓+🍌 = ORANGE! 🫐+💛 = GREEN! 🔴+🔵 = PURPLE!\n\nSing, bounce, and giggle along to this high-energy color mixing rhyme for toddlers & preschoolers!\n\n#youtubekids #shorts #learncolors #colormixing #nurseryrhymes #jollysprouts",
+    "keywords": "color mixing monster, learn colors song, youtube kids shorts, red yellow orange, blue yellow green, red blue purple, preschool rhymes"
+  },
+  "changelog": [
+    {
+      "version": "v1.0",
+      "date": "2026-12-02",
+      "note": "Initial 40s 9:16 seamless-loop Color Mixing Monster Short with 5 neural voice clips, 128 BPM hip-hop xylophone WAV beat, and cartoon SFX."
+    }
+  ],
+  "characters": [
+    { "name": "Munch the Color Monster", "role": "Star (Wide-eyed cartoon monster in yellow hat, morphs Orange -> Green -> Purple)" }
+  ],
+  "script": [
+    { "time": "0:00–0:05", "speaker": "Hook", "line": "Stop! Freeze! Look at the screen! Have you ever seen a monster turn GREEN?!" },
+    { "time": "0:05–0:15", "speaker": "Verse 1", "line": "Take a little RED, like a strawberry sweet! Add a splash of YELLOW... ORANGE is the brightest new color in town!" },
+    { "time": "0:15–0:25", "speaker": "Verse 2", "line": "Gulp down BLUE, like the ocean so deep! Mix it with YELLOW... Ribbit, ribbit, hop! GREEN like a frog!" },
+    { "time": "0:25–0:35", "speaker": "Verse 3", "line": "Bonk! Goes the RED with the BLUE on my head! Now I'm looking PURPLE from my toes to my threads!" },
+    { "time": "0:35–0:40", "speaker": "Loop", "line": "Red, yellow, blue, orange, purple, and green! Now... (loops seamlessly to Stop!)" }
+  ]
+}

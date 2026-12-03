@@ -1,0 +1,49 @@
+{
+  "id": "kids-ep1-pop-goes-the-colors",
+  "episode": "Kids Ep 01",
+  "version": "v1.0",
+  "title": "Pop Goes the Colors!",
+  "category": "YouTube Kids",
+  "theme": "Colors, Rhymes & Sound Comedy",
+  "status": "Preview",
+  "duration": "60s",
+  "date": "2026-12-02",
+  "tags": [
+    "YouTube Kids",
+    "Under 6",
+    "Rhymes & Music",
+    "Sound Comedy",
+    "Early Learning",
+    "16:9 Widescreen"
+  ],
+  "playerUrl": "../kids-ep1-pop-goes-the-colors/index.html",
+  "thumbnail": null,
+  "summary": "Pip the Bunny, Bongo the Bear, and Coco the Duck bounce through a sunny rainbow meadow to learn Red, Yellow, and Blue with catchy rhymes, silly slide-whistle gags, and confetti pops!",
+  "socialMedia": {
+    "platform": "YouTube Kids",
+    "uploadTitle": "Pop Goes the Colors! 🎨🐰 Learning Colors & Rhymes for Toddlers | Jolly Sprouts",
+    "description": "Bounce, giggle, and learn Red, Yellow, and Blue with Pip the Bunny, Bongo the Bear, and Coco the Duck!\n\n🎵 Sing along to the catchy color rhyme, laugh at Bongo's silly bubble bonk, and pop the rainbow confetti finale!\n\n✨ Perfect for ages 1–5 (Toddlers & Preschoolers).\n\n#youtubekids #learncolors #nurseryrhymes #toddlers #preschoollearning #jollysprouts",
+    "keywords": "learn colors for toddlers, kids nursery rhymes, under 6 learning video, funny kids animation, red yellow blue song, preschool colors"
+  },
+  "changelog": [
+    {
+      "version": "v1.0",
+      "date": "2026-12-02",
+      "note": "Initial 60s 16:9 Jolly Sprouts pilot episode with 3 chibi critters, 7 neural voice clips, bouncy marimba BGM, and cartoon comedy SFX."
+    }
+  ],
+  "characters": [
+    { "name": "Pip the Bunny", "role": "Host (Cream bunny, floppy pink ears, coral bow tie)" },
+    { "name": "Bongo the Bear", "role": "Comedy Relief (Caramel bear cub, blue bow, silly bubble bonk)" },
+    { "name": "Coco the Duck", "role": "Singer (Sunny yellow duckling, orange bill, quacks on cue)" }
+  ],
+  "script": [
+    { "time": "0:00–0:06", "speaker": "Pip", "line": "One, two, three, bounce with me! Let's pop the colors on the meadow tree!" },
+    { "time": "0:06–0:14", "speaker": "Bongo", "line": "Whoa! Look at that big red bubble! Boing! Oopsie, right on my nose!" },
+    { "time": "0:14–0:23", "speaker": "Pip", "line": "Red like a berry, bounce, bounce, pop! Can you say RED? Don't you stop!" },
+    { "time": "0:23–0:31", "speaker": "Pip", "line": "Yellow like the sunshine, bright and round! Jump up high and touch the ground!" },
+    { "time": "0:31–0:39", "speaker": "Coco", "line": "Quack, quack! Look up high, a shiny blue bubble in the sky!" },
+    { "time": "0:39–0:49", "speaker": "Bongo", "line": "Red, yellow, blue, I got all three! Uh oh... wibble wobble... wheee!" },
+    { "time": "0:49–1:00", "speaker": "All", "line": "Yay! Red, yellow, blue, you learned them too! Great job, friends! See you soon!" }
+  ]
+}

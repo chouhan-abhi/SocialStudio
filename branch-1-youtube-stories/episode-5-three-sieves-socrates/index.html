@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Episode 5: The Three Sieves of Socrates — Minute Tales</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,1,0" />
+  <link rel="stylesheet" href="../engine/player.css" />
+</head>
+<body>
+  <div id="stageWrap" class="stage-wrap">
+    <div id="mount"></div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { createStage, createExporter } from '../engine/stage.js';
+    import { createCharacter, blinkEyes, animateSpeak } from '../engine/characters.js';
+    import { createAudioEngine } from '../engine/audio.js';
+    import { mountHUD } from '../engine/hud.js';
+
+    const DURATION = 72.0;
+    const stageWrap = document.getElementById('stageWrap');
+    const mount = document.getElementById('mount');
+
+    // Procedural natural textures for stone, marble, terracotta, and wood
+    function makeNoiseTex(baseHex, grain = 18, repeat = 4, lines = false) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 900; i++) {
+        const x = Math.random() * 128;
+        const y = Math.random() * 128;
+        const v = (Math.random() - 0.5) * grain;
+        ctx.fillStyle = v > 0 ? `rgba(255,248,235,${v / 255})` : `rgba(20,16,12,${-v / 255})`;
+        ctx.fillRect(x, y, 3, 3);
+      }
+      if (lines) {
+        ctx.strokeStyle = 'rgba(40,32,24,0.12)';
+        ctx.lineWidth = 2;
+        for (let g = 0; g < 128; g += 32) {
+          ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(128, g); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, 128); ctx.stroke();
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeat, repeat);
+      return tex;
+    }
+
+    function makeMarbleTex(baseHex) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = 'rgba(130, 118, 102, 0.16)';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 7; i++) {
+        ctx.beginPath();
+        let y = i * 20;
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= 128; x += 16) {
+          ctx.lineTo(x, y + Math.sin(x * 0.08 + i) * 7);
+        }
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    // 1. Standardized 9:16 Stage (Natural Mediterranean Tones)
+    const { renderer, scene, camera } = createStage(mount, { bgColor: '#33414e', fogDensity: 0.018, fov: 42 });
+    const coolBg = new THREE.Color('#33414e');
+    const warmBg = new THREE.Color('#d99452');
+
+    const hemiLight = new THREE.HemisphereLight('#ede9e0', '#5a4d3f', 0.96);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight('#fff2d6', 1.25);
+    sunLight.position.set(5.0, 7.2, 4.5);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    scene.add(sunLight);
+
+    const torchLight = new THREE.PointLight('#ffb347', 1.7, 8.5, 1.5);
+    torchLight.position.set(-1.6, 1.85, -1.6);
+    scene.add(torchLight);
+
+    // 2. Textured Ancient Athens Stone Courtyard Set
+    const stoneFloorMat = new THREE.MeshStandardMaterial({ color: '#9a9183', map: makeNoiseTex('#9a9183', 28, 6, true), roughness: 0.9 });
+    const marbleMat = new THREE.MeshStandardMaterial({ color: '#eae3d5', map: makeMarbleTex('#eae3d5'), roughness: 0.52 });
+    const darkMarbleMat = new THREE.MeshStandardMaterial({ color: '#c5bca9', map: makeMarbleTex('#c5bca9'), roughness: 0.68 });
+    const terracottaMat = new THREE.MeshStandardMaterial({ color: '#c2694d', map: makeNoiseTex('#c2694d', 24, 2), roughness: 0.78 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: '#d4a038', metalness: 0.58, roughness: 0.32 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: '#75533a', map: makeNoiseTex('#75533a', 32, 2), roughness: 0.85 });
+
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), stoneFloorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Courtyard Low Wall & Doric Columns
+    const lowWall = new THREE.Mesh(new THREE.BoxGeometry(10, 0.9, 0.35), darkMarbleMat);
+    lowWall.position.set(0, 0.45, -2.35);
+    lowWall.receiveShadow = true; lowWall.castShadow = true;
+    scene.add(lowWall);
+
+    [-2.4, -0.8, 0.8, 2.4].forEach(x => {
+      const col = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.42), marbleMat);
+      base.position.y = 0.08;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 2.8, 14), marbleMat);
+      shaft.position.y = 1.56; shaft.castShadow = true;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.14, 0.44), marbleMat);
+      cap.position.y = 3.0;
+      col.add(base, shaft, cap);
+      col.position.set(x, 0.9, -2.35);
+      scene.add(col);
+    });
+
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.28, 0.5), marbleMat);
+    lintel.position.set(0, 4.04, -2.35);
+    lintel.castShadow = true;
+    scene.add(lintel);
+
+    // Marble Table with the Three Sieves (Center Hero Prop)
+    const tableGroup = new THREE.Group();
+    const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.08, 24), marbleMat);
+    tableTop.position.y = 0.78; tableTop.castShadow = true; tableTop.receiveShadow = true;
+    const tablePedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 0.76, 16), darkMarbleMat);
+    tablePedestal.position.y = 0.38; tablePedestal.castShadow = true;
+    tableGroup.add(tableTop, tablePedestal);
+    tableGroup.position.set(-0.2, 0, -0.85);
+    scene.add(tableGroup);
+
+    // Three Woven & Brass Sieves (Truth, Kindness, Usefulness)
+    const sieves = [];
+    const sieveColors = ['#63b3ed', '#f6ad55', '#68d391'];
+    [[-0.32, 0.84, -0.78], [-0.2, 0.84, -0.95], [-0.08, 0.84, -0.78]].forEach(([sx, sy, sz], idx) => {
+      const sg = new THREE.Group();
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.016, 10, 20), brassMat);
+      rim.rotation.x = Math.PI / 2;
+      const meshMat = new THREE.MeshStandardMaterial({
+        color: '#d6bc8b', emissive: sieveColors[idx], emissiveIntensity: 0.04,
+        roughness: 0.75, transparent: true, opacity: 0.92
+      });
+      const screen = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.012, 16), meshMat);
+      screen.position.y = -0.005;
+      const glowRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.115, 0.14, 24),
+        new THREE.MeshBasicMaterial({ color: sieveColors[idx], transparent: true, opacity: 0.0, side: THREE.DoubleSide })
+      );
+      glowRing.rotation.x = -Math.PI / 2;
+      glowRing.position.y = 0.006;
+      sg.add(rim, screen, glowRing);
+      sg.position.set(sx, sy, sz);
+      sg.userData = { baseY: sy, meshMat, glowRing };
+      scene.add(sg);
+      sieves.push(sg);
+    });
+
+    // Terracotta Amphora & Olive Tree
+    const amphora = new THREE.Group();
+    const ampBody = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), terracottaMat);
+    ampBody.scale.set(0.85, 1.35, 0.85); ampBody.position.y = 0.32; ampBody.castShadow = true;
+    const ampNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.2, 12), terracottaMat);
+    ampNeck.position.y = 0.65;
+    amphora.add(ampBody, ampNeck);
+    amphora.position.set(1.45, 0, -1.55);
+    scene.add(amphora);
+
+    const oliveTree = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 2.2, 10), woodMat);
+    trunk.position.y = 1.1; trunk.rotation.z = 0.08; trunk.castShadow = true;
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#6b8c5c', map: makeNoiseTex('#6b8c5c', 26, 2), roughness: 0.88 });
+    [[-0.25, 2.25, 0.1, 0.68], [0.28, 2.4, -0.1, 0.62], [0, 2.55, 0, 0.72]].forEach(([lx, ly, lz, r]) => {
+      const c = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), leafMat);
+      c.position.set(lx, ly, lz); c.scale.set(1.2, 0.75, 1.1); c.castShadow = true;
+      oliveTree.add(c);
+    });
+    oliveTree.add(trunk);
+    oliveTree.position.set(-1.75, 0, -1.75);
+    scene.add(oliveTree);
+
+    // Side Animal: Perched Athenian Owl
+    const owlGroup = new THREE.Group();
+    const owlMat = new THREE.MeshStandardMaterial({ color: '#9c7a54', roughness: 0.82 });
+    const owlBody = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), owlMat);
+    owlBody.scale.set(0.9, 1.25, 0.85);
+    const owlHead = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), owlMat);
+    owlHead.position.y = 0.13;
+    const owlEyeMat = new THREE.MeshBasicMaterial({ color: '#fbd38d' });
+    [-0.028, 0.028].forEach(ex => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), owlEyeMat);
+      eye.position.set(ex, 0.14, 0.062);
+      owlGroup.add(eye);
+    });
+    owlGroup.add(owlBody, owlHead);
+    owlGroup.position.set(-1.32, 1.98, -1.35);
+    scene.add(owlGroup);
+
+    // Diagonal Mediterranean Sunbeam Shafts
+    const sunbeamGroup = new THREE.Group();
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: '#ffe2b0', transparent: true, opacity: 0.05,
+      depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+    });
+    const beam1 = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 1.05, 4.6, 16, 1, true), beamMat);
+    beam1.position.set(0.2, 1.85, -1.4); beam1.rotation.set(0.35, 0, -0.42);
+    const beam2 = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.85, 4.2, 16, 1, true), beamMat);
+    beam2.position.set(-1.1, 1.75, -1.5); beam2.rotation.set(0.32, 0, -0.38);
+    sunbeamGroup.add(beam1, beam2);
+    scene.add(sunbeamGroup);
+
+    // Drifting Olive Leaves
+    const oliveLeaves = [];
+    for (let i = 0; i < 8; i++) {
+      const lm = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.07, 0.032),
+        new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? '#7c9a6d' : '#a3b18a', side: THREE.DoubleSide, roughness: 0.8 })
+      );
+      lm.userData = { baseX: -1.6 + (i % 4) * 0.75, baseZ: -1.5 + (i % 2) * 0.55, phase: i * 0.9, speed: 0.22 + (i % 3) * 0.07 };
+      lm.position.set(lm.userData.baseX, 2.5 - i * 0.2, lm.userData.baseZ);
+      scene.add(lm);
+      oliveLeaves.push(lm);
+    }
+
+    // Golden Dust Motes
+    const moteGeo = new THREE.BufferGeometry();
+    const motePos = new Float32Array(65 * 3);
+    for (let i = 0; i < 65; i++) {
+      motePos[i * 3] = (Math.random() - 0.5) * 4.8;
+      motePos[i * 3 + 1] = 0.4 + Math.random() * 2.9;
+      motePos[i * 3 + 2] = -1.8 + Math.random() * 2.4;
+    }
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    const moteMat = new THREE.PointsMaterial({ color: '#fffbeb', size: 0.055, transparent: true, opacity: 0.16 });
+    const motes = new THREE.Points(moteGeo, moteMat);
+    scene.add(motes);
+
+    // 3. Detailed Characters (Socrates with silver curls + beard; Acquaintance in natural terracotta)
+    const socrates = createCharacter(scene, {
+      coatColor: '#efe9dc', pantsColor: '#d4ccbc', accentColor: '#c9973b',
+      skinColor: '#c78c65', hairStyle: 'curls', hairColor: '#dcd7cd', isFemale: false, hasBeard: true
+    });
+    socrates.root.position.set(-0.65, 0, -0.45);
+    socrates.root.rotation.y = 0.5;
+
+    const friend = createCharacter(scene, {
+      coatColor: '#be6a4f', pantsColor: '#3f4752', accentColor: '#e9e2d2',
+      skinColor: '#d6a17a', hairStyle: 'fade', hairColor: '#2b201c', isFemale: false
+    });
+    friend.root.position.set(2.4, 0, 0.1);
+    friend.root.rotation.y = -1.1;
+
+    // 4. Audio Engine + Action SFX
+    const voiceClips = {
+      c1:   new Audio('./audio/01_narrator_hook.mp3'),
+      c2:   new Audio('./audio/02_narrator_setup.mp3'),
+      c3:   new Audio('./audio/03_friend_gossip.mp3'),
+      c4:   new Audio('./audio/04_socrates_stop.mp3'),
+      c4b:  new Audio('./audio/04b_socrates_ask.mp3'),
+      c5:   new Audio('./audio/05_friend_what.mp3'),
+      c6:   new Audio('./audio/06_socrates_f1.mp3'),
+      c7:   new Audio('./audio/07_friend_f1.mp3'),
+      c8:   new Audio('./audio/08_socrates_f2.mp3'),
+      c9:   new Audio('./audio/09_friend_f2.mp3'),
+      c10:  new Audio('./audio/10_socrates_f3.mp3'),
+      c11:  new Audio('./audio/11_friend_f3.mp3'),
+      c11b: new Audio('./audio/11b_socrates_drop.mp3'),
+      c12:  new Audio('./audio/12_narrator_payoff.mp3'),
+      c12b: new Audio('./audio/12b_narrator_final.mp3')
+    };
+    const bgmTracks = { athens: new Audio('./audio/bgm_athens.wav') };
+    const voiceCues = [
+      { time: 0.4,  key: 'c1',   fired: false },
+      { time: 7.0,  key: 'c2',   fired: false },
+      { time: 12.2, key: 'c3',   fired: false },
+      { time: 16.5, key: 'c4',   fired: false },
+      { time: 18.0, key: 'c4b',  fired: false },
+      { time: 23.0, key: 'c5',   fired: false },
+      { time: 25.4, key: 'c6',   fired: false },
+      { time: 31.2, key: 'c7',   fired: false },
+      { time: 34.4, key: 'c8',   fired: false },
+      { time: 38.4, key: 'c9',   fired: false },
+      { time: 41.8, key: 'c10',  fired: false },
+      { time: 45.6, key: 'c11',  fired: false },
+      { time: 48.2, key: 'c11b', fired: false },
+      { time: 54.8, key: 'c12',  fired: false },
+      { time: 61.5, key: 'c12b', fired: false }
+    ];
+
+    const CAPTIONS = [
+      [0.4,  "Once upon a time in ancient Athens—"],
+      [3.6,  "one of Socrates' followers rushed up to share a rumor about a friend."],
+      [7.4,  "Out of breath, he couldn't wait to tell what he had heard."],
+      [12.2, "“Socrates! Wait till you hear what I just found out about your friend—”"],
+      [16.5, "“Stop.”"],
+      [18.0, "“Before you speak a single word... did you pass it through the three sieves?”"],
+      [23.0, "“Sieves? What sieves?”"],
+      [25.4, "“First. Did you see it with your own eyes... or are you repeating a rumor?”"],
+      [31.2, "“Well... I mean, someone else told me.”"],
+      [34.4, "“Second. Is it at least... something kind?”"],
+      [38.4, "“No... actually, it's pretty cruel.”"],
+      [41.8, "“And third. Will it actually help me?”"],
+      [45.6, "“Uh... I guess not.”"],
+      [48.2, "“Then why... are you carrying someone else's poison...”"],
+      [51.5, "“straight to my door?”"],
+      [54.8, "The follower stood there in silence, as the weight of those words sank deep."],
+      [61.5, "Before you let words enter your mind, ask:"],
+      [64.8, "Is it true? Is it kind? Is it useful? Protect your peace."],
+      [70.8, ""]
+    ];
+
+    const audioEngine = createAudioEngine({
+      duration: DURATION,
+      voiceClips,
+      bgmTracks,
+      voiceCues,
+      onScheduleSFX: (offset, { playStep, playBell, playChimeSFX }) => {
+        [7.4, 7.8, 8.2, 8.6, 9.0, 9.4, 9.8, 10.2, 10.6, 11.0, 11.4].forEach(t => {
+          if (t >= offset) playStep(t - offset, 0.11);
+        });
+        // Deep bell on "Stop."
+        if (16.5 >= offset) playBell(329.63, 16.5 - offset, 0.085);
+        // Sieves 1, 2, 3 activation chimes
+        if (25.4 >= offset) { playChimeSFX(25.4 - offset, 1.2); playBell(587.33, 25.45 - offset, 0.05); }
+        if (34.4 >= offset) { playChimeSFX(34.4 - offset, 1.3); playBell(698.46, 34.45 - offset, 0.05); }
+        if (41.8 >= offset) { playChimeSFX(41.8 - offset, 1.4); playBell(880.00, 41.85 - offset, 0.06); }
+        // Socrates walks away calmly (54.8s - 58.0s)
+        [54.8, 55.5, 56.2, 56.9, 57.6].forEach(t => { if (t >= offset) playStep(t - offset, 0.08); });
+        // Resonant emotional chords on ending message
+        if (55.0 >= offset) { playBell(523.25, 55.0 - offset, 0.075); playBell(659.25, 55.25 - offset, 0.065); }
+        if (62.6 >= offset) { playBell(392.00, 62.6 - offset, 0.07); playBell(523.25, 62.85 - offset, 0.07); }
+        if (65.0 >= offset) { playChimeSFX(65.0 - offset, 1.3); playBell(1046.5, 65.1 - offset, 0.085); }
+      }
+    });
+
+    const exporter = createExporter({
+      renderer,
+      camera,
+      mountEl: mount,
+      duration: DURATION,
+      audioEngine,
+      filenameBase: 'episode-5-three-sieves-socrates-v1.2'
+    });
+
+    let currentTime = 0;
+    let lastFrameTime = performance.now();
+
+    const hud = mountHUD({
+      stageEl: stageWrap,
+      title: 'The Three Sieves of Socrates (72s • v1.2)',
+      duration: DURATION,
+      chapters: [
+        { t: 0, label: 'Hook' },
+        { t: 7.0, label: 'Rumor' },
+        { t: 16.5, label: 'Stop!' },
+        { t: 25.4, label: 'Sieve 1' },
+        { t: 34.4, label: 'Sieve 2' },
+        { t: 41.8, label: 'Sieve 3' },
+        { t: 48.2, label: 'Mic Drop' },
+        { t: 54.8, label: 'Payoff' }
+      ],
+      soundOptions: [{ id: 'athens', label: 'Athens Lyre' }],
+      audioEngine,
+      exporter,
+      onJumpTo: sec => {
+        audioEngine.init();
+        currentTime = THREE.MathUtils.clamp(sec, 0, DURATION);
+        audioEngine.scheduleFrom(currentTime);
+      }
+    });
+
+    function getCaption(t) {
+      let txt = '';
+      for (const [time, phrase] of CAPTIONS) { if (t >= time) txt = phrase; }
+      return txt;
+    }
+
+    // 12 Dynamic Camera Cuts + Subtle Emphasis Shake on "Hold on"
+    function applyCameraShot(t) {
+      let shakeX = 0, shakeY = 0;
+      if (t >= 16.8 && t < 17.15) {
+        const decay = 1 - (t - 16.8) / 0.35;
+        shakeX = Math.sin(t * 85) * 0.018 * decay;
+        shakeY = Math.cos(t * 72) * 0.015 * decay;
+      }
+
+      if (t < 3.6) {
+        const p = t / 3.6;
+        camera.position.set(-0.2, 1.22, 0.08 - p * 0.16);
+        camera.lookAt(-0.2, 0.86, -0.84);
+      } else if (t < 7.2) {
+        const p = (t - 3.6) / 3.6;
+        camera.position.set(-0.2 + p * 0.4, 1.38, 0.45 + p * 0.95);
+        camera.lookAt(-0.15, 1.25, -1.1);
+      } else if (t < 12.6) {
+        const p = (t - 7.2) / 5.4;
+        camera.position.set(1.1 - p * 0.4, 1.35, 1.65);
+        camera.lookAt(THREE.MathUtils.lerp(1.8, 0.4, p), 1.22, -0.2);
+      } else if (t < 16.8) {
+        camera.position.set(-0.15, 1.38, 1.15);
+        camera.lookAt(0.45, 1.28, -0.25);
+      } else if (t < 22.0) {
+        camera.position.set(0.35 + shakeX, 1.05 + shakeY, 1.1);
+        camera.lookAt(-0.62, 1.28, -0.45);
+      } else if (t < 24.8) {
+        camera.position.set(-0.25, 1.38, 1.2);
+        camera.lookAt(0.45, 1.25, -0.25);
+      } else if (t < 30.4) {
+        camera.position.set(0.45, 1.42, 0.95);
+        camera.lookAt(-0.45, 1.12, -0.65);
+      } else if (t < 34.0) {
+        camera.position.set(-0.22, 1.38, 1.18);
+        camera.lookAt(0.45, 1.26, -0.25);
+      } else if (t < 38.4) {
+        camera.position.set(0.42, 1.38, 1.02);
+        camera.lookAt(-0.4, 1.14, -0.7);
+      } else if (t < 42.0) {
+        camera.position.set(-0.18, 1.32, 1.25);
+        camera.lookAt(0.45, 1.22, -0.25);
+      } else if (t < 48.2) {
+        camera.position.set(-0.05, 1.44, 1.75);
+        camera.lookAt(-0.1, 1.15, -0.55);
+      } else if (t < 54.6) {
+        // Dramatic close-up on Socrates delivering the mic-drop
+        const p = (t - 48.2) / 6.4;
+        camera.position.set(0.32 - p * 0.08, 1.28, 1.05 - p * 0.14);
+        camera.lookAt(-0.62, 1.32, -0.45);
+      } else if (t < 61.5) {
+        // Center medium close-up on the follower as the deep lesson sinks in
+        const p = (t - 54.6) / 6.9;
+        camera.position.set(0.0, 1.38, 1.42 - p * 0.14);
+        camera.lookAt(0.0, 1.28, -0.35);
+      } else {
+        // Golden sunset pull-back finale with follower centered in peace
+        const p = Math.min((t - 61.5) / 10.5, 1);
+        camera.position.set(0.0, THREE.MathUtils.lerp(1.38, 1.72, p), THREE.MathUtils.lerp(1.28, 2.85, p));
+        camera.lookAt(0.0, 1.25, -0.45);
+      }
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+      lastFrameTime = now;
+      if (hud.isPlaying && !hud.isPaused) {
+        currentTime = Math.min(currentTime + dt, DURATION);
+      }
+      const t = currentTime;
+      const caption = getCaption(t);
+      audioEngine.tickVoiceCues(t, hud.isPlaying, hud.isPaused);
+
+      blinkEyes(socrates, t, 3.4);
+      blinkEyes(friend, t, 2.9);
+      owlGroup.rotation.y = Math.sin(t * 0.9) * 0.25;
+
+      // Subtle breathing & drifting olive leaves
+      socrates.torsoGroup.scale.y = 1 + Math.sin(t * 2.1) * 0.012;
+      friend.torsoGroup.scale.y = 1 + Math.sin(t * (t >= 12 && t <= 16.5 ? 6.5 : 2.4)) * 0.016;
+      oliveLeaves.forEach(lm => {
+        const { baseX, baseZ, phase, speed } = lm.userData;
+        const drop = ((t * speed + phase) % 2.1);
+        lm.position.y = 2.6 - drop;
+        lm.position.x = baseX + Math.sin(t * 1.6 + phase) * 0.14;
+        lm.position.z = baseZ + Math.cos(t * 1.3 + phase) * 0.06;
+        lm.rotation.set(t * 1.1 + phase, t * 0.8, Math.sin(t * 2 + phase) * 0.4);
+      });
+
+      // Sieve highlight pulses
+      const sieveActive = [
+        t >= 24.8 && t < 34.0,
+        t >= 34.0 && t < 42.0,
+        t >= 42.0 && t < 50.0
+      ];
+      sieves.forEach((sg, idx) => {
+        sg.position.y = sg.userData.baseY + (sieveActive[idx] ? 0.045 + Math.sin(t * 5.2) * 0.015 : 0);
+        sg.userData.meshMat.emissiveIntensity = sieveActive[idx] ? 0.6 : (t >= 50.0 ? 0.25 : 0.04);
+        sg.userData.glowRing.material.opacity = sieveActive[idx] ? 0.78 : (t >= 50.0 ? 0.3 : 0.0);
+      });
+
+      // Acquaintance runs in, pants out of breath, then reacts sheepishly
+      if (t < 7.2) {
+        friend.root.position.set(2.4, 0, 0.1);
+        friend.root.rotation.y = -1.1;
+      } else if (t < 12.0) {
+        const p = (t - 7.2) / 4.8;
+        friend.root.position.x = THREE.MathUtils.lerp(2.4, 0.45, p);
+        friend.root.position.z = THREE.MathUtils.lerp(0.1, -0.25, p);
+        friend.root.rotation.y = -0.75;
+        const s = Math.sin(t * 11.0);
+        friend.leftLeg.rotation.x = s * 0.48; friend.rightLeg.rotation.x = -s * 0.48;
+        friend.leftArm.rotation.x = -s * 0.45; friend.rightArm.rotation.x = s * 0.45;
+        friend.root.position.y = Math.abs(s) * 0.05;
+      } else {
+        friend.root.position.set(0.45, 0, -0.25);
+        friend.root.rotation.y = -0.75;
+        friend.leftLeg.rotation.x = 0; friend.rightLeg.rotation.x = 0;
+        if (t < 16.5) {
+          // Out-of-breath panting & eager hand gesture
+          friend.torsoGroup.rotation.x = 0.08 + Math.sin(t * 7.5) * 0.04;
+          friend.leftArm.rotation.x = -0.35; friend.rightArm.rotation.x = -0.55;
+        } else if (t >= 30.4 && t < 50.0) {
+          // Sheepish head tilt & hand behind neck
+          friend.torsoGroup.rotation.x = 0.05;
+          friend.headGroup.rotation.x = 0.14;
+          friend.headGroup.rotation.y = Math.sin(t * 1.8) * 0.08;
+          friend.leftArm.rotation.x = 0;
+          friend.rightArm.rotation.x = (t >= 46.6) ? -0.9 : -0.25;
+        } else if (t < 54.6) {
+          friend.torsoGroup.rotation.x = 0;
+          friend.headGroup.rotation.x = 0.08;
+          friend.headGroup.rotation.y = 0;
+          friend.leftArm.rotation.x = 0; friend.rightArm.rotation.x = 0; friend.rightArm.rotation.z = 0;
+        } else {
+          // Follower steps to center, places hand on chest, and nods deeply in realization
+          const p = Math.min((t - 54.6) / 2.2, 1);
+          friend.root.position.x = THREE.MathUtils.lerp(0.45, 0.0, p);
+          friend.root.position.z = THREE.MathUtils.lerp(-0.25, -0.35, p);
+          friend.root.rotation.y = THREE.MathUtils.lerp(-0.75, 0.05, p);
+          if (p < 1) {
+            const s = Math.sin(t * 5.0);
+            friend.leftLeg.rotation.x = s * 0.25; friend.rightLeg.rotation.x = -s * 0.25;
+            friend.root.position.y = Math.abs(s) * 0.02;
+          } else {
+            friend.leftLeg.rotation.x = 0; friend.rightLeg.rotation.x = 0;
+            friend.root.position.y = 0;
+          }
+          const h = Math.min(Math.max((t - 56.2) / 1.4, 0), 1);
+          friend.rightArm.rotation.x = THREE.MathUtils.lerp(0, -0.88, h);
+          friend.rightArm.rotation.z = THREE.MathUtils.lerp(0, 0.42, h);
+          friend.leftArm.rotation.x = 0;
+          friend.torsoGroup.rotation.x = 0;
+          friend.headGroup.rotation.y = 0;
+          friend.headGroup.rotation.x = (t > 58.0) ? 0.06 + Math.max(0, Math.sin((t - 58.0) * 1.4)) * 0.14 : 0.04;
+        }
+      }
+
+      // Socrates: halts gossip, strokes beard/gestures for each sieve, nods warmly & walks away
+      if (t < 16.8) {
+        socrates.root.position.set(-0.65, 0, -0.45);
+        socrates.root.rotation.y = 0.55;
+        socrates.rightArm.rotation.x = 0; socrates.leftArm.rotation.x = 0;
+      } else if (t < 21.8) {
+        socrates.root.position.set(-0.65, 0, -0.45);
+        socrates.root.rotation.y = 0.65;
+        socrates.rightArm.rotation.x = -1.28;
+        socrates.headGroup.rotation.y = -0.08;
+      } else if (t < 24.8) {
+        // Strokes beard thoughtfully
+        socrates.root.position.set(-0.65, 0, -0.45);
+        socrates.root.rotation.y = 0.65;
+        socrates.rightArm.rotation.x = -0.75;
+        socrates.headGroup.rotation.z = Math.sin(t * 2.0) * 0.05;
+      } else if (t < 54.6) {
+        socrates.root.position.set(-0.65, 0, -0.45);
+        socrates.root.rotation.y = 0.65;
+        socrates.headGroup.rotation.z = 0;
+        const speaking = (t >= 25.4 && t <= 30.6) || (t >= 34.4 && t <= 38.0) || (t >= 41.8 && t <= 45.2) || (t >= 48.2 && t <= 54.0);
+        socrates.rightArm.rotation.x = speaking ? -0.45 - Math.sin(t * 2.8) * 0.18 : -0.15;
+        socrates.leftArm.rotation.x = speaking ? -0.25 : 0;
+      } else {
+        // Smiles, nods calmly, and walks off into the golden courtyard
+        const p = Math.min((t - 54.6) / 8.0, 1);
+        socrates.root.position.x = THREE.MathUtils.lerp(-0.65, -2.1, p);
+        socrates.root.position.z = THREE.MathUtils.lerp(-0.45, -1.6, p);
+        socrates.root.rotation.y = -2.35;
+        socrates.rightArm.rotation.x = 0; socrates.leftArm.rotation.x = 0;
+        if (p < 1) {
+          const s = Math.sin(t * 5.2);
+          socrates.leftLeg.rotation.x = s * 0.28; socrates.rightLeg.rotation.x = -s * 0.28;
+          socrates.root.position.y = Math.abs(s) * 0.025;
+        } else {
+          socrates.leftLeg.rotation.x = 0; socrates.rightLeg.rotation.x = 0;
+        }
+      }
+
+      const friendSpeaking = (t >= 12.2 && t <= 16.0) || (t >= 23.0 && t <= 24.8) || (t >= 31.2 && t <= 33.8) || (t >= 38.4 && t <= 41.2) || (t >= 45.6 && t <= 47.8);
+      const socratesSpeaking = (t >= 16.5 && t <= 22.6) || (t >= 25.4 && t <= 30.6) || (t >= 34.4 && t <= 38.0) || (t >= 41.8 && t <= 45.2) || (t >= 48.2 && t <= 54.0);
+      animateSpeak(friend, t, friendSpeaking);
+      animateSpeak(socrates, t, socratesSpeaking);
+
+      const warmth = THREE.MathUtils.clamp((t - 25.4) / 28.0, 0, 1);
+      scene.background.copy(coolBg).lerp(warmBg, warmth);
+      scene.fog.color.copy(scene.background);
+      sunLight.intensity = 1.25 + warmth * 1.1;
+      moteMat.opacity = 0.16 + warmth * 0.72;
+      beamMat.opacity = 0.04 + warmth * 0.13;
+
+      const flashVal = (t >= 54.4 && t < 55.1) ? (1 - (t - 54.4) / 0.7) : 0;
+
+      applyCameraShot(t);
+      motes.rotation.y = t * 0.03;
+      renderer.render(scene, camera);
+      hud.update(t, caption, flashVal);
+      exporter.compositeFrame(flashVal, caption);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

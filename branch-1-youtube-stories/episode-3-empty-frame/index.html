@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Episode 3: The Empty Frame — Minute Tales</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,1,0" />
+  <link rel="stylesheet" href="../engine/player.css" />
+</head>
+<body>
+  <div id="stageWrap" class="stage-wrap">
+    <div id="mount"></div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { createStage, createExporter } from '../engine/stage.js';
+    import { createCharacter, blinkEyes, animateSpeak } from '../engine/characters.js';
+    import { createAudioEngine } from '../engine/audio.js';
+    import { mountHUD } from '../engine/hud.js';
+
+    const DURATION = 76.0;
+    const stageWrap = document.getElementById('stageWrap');
+    const mount = document.getElementById('mount');
+
+    // 1. Standardized 9:16 Stage
+    const { renderer, scene, camera } = createStage(mount, { bgColor: '#2d3748', fogDensity: 0.022, fov: 42 });
+    const coolBg = new THREE.Color('#2d3748');
+    const warmBg = new THREE.Color('#e8a35d');
+
+    const hemiLight = new THREE.HemisphereLight('#e2e8f0', '#4a3b32', 0.92);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight('#fff4e0', 1.15);
+    sunLight.position.set(4.5, 6.8, 4.5);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    scene.add(sunLight);
+
+    const lampLight = new THREE.PointLight('#ffb347', 2.2, 7.5, 1.6);
+    lampLight.position.set(-1.75, 1.55, -1.1);
+    scene.add(lampLight);
+
+    // 2. Detailed Cozy Art Studio Set
+    const woodMat = new THREE.MeshStandardMaterial({ color: '#6e4f3a', roughness: 0.86 });
+    const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#4a3323', roughness: 0.82 });
+    const frameWoodMat = new THREE.MeshStandardMaterial({ color: '#8b5e3c', roughness: 0.72 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: '#d69e2e', metalness: 0.45, roughness: 0.4 });
+
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), woodMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const backWall = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 8),
+      new THREE.MeshStandardMaterial({ color: '#ede3d5', roughness: 0.94 })
+    );
+    backWall.position.set(0, 3.5, -1.8);
+    backWall.receiveShadow = true;
+    scene.add(backWall);
+
+    // Wooden Baseboard Trim
+    const baseboard = new THREE.Mesh(new THREE.BoxGeometry(14, 0.22, 0.08), darkWoodMat);
+    baseboard.position.set(0, 0.11, -1.78);
+    scene.add(baseboard);
+
+    // Hero Ornate Picture Frame (with inner gold trim + backing)
+    const frameGroup = new THREE.Group();
+    const backing = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 1.15, 0.04),
+      new THREE.MeshStandardMaterial({ color: '#f8f5ef', roughness: 0.95 })
+    );
+    frameGroup.add(backing);
+    [
+      [0, 0.58, 0.03, 1.06, 0.09, 0.07],
+      [0,-0.58, 0.03, 1.06, 0.09, 0.07],
+      [-0.48, 0, 0.03, 0.09, 1.25, 0.07],
+      [ 0.48, 0, 0.03, 0.09, 1.25, 0.07]
+    ].forEach(([x, y, z, w, h, d]) => {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), frameWoodMat);
+      bar.position.set(x, y, z); bar.castShadow = true; frameGroup.add(bar);
+    });
+    // Inner Gold Mat Trim
+    [
+      [0, 0.51, 0.035, 0.9, 0.022, 0.02],
+      [0,-0.51, 0.035, 0.9, 0.022, 0.02],
+      [-0.42, 0, 0.035, 0.022, 1.04, 0.02],
+      [ 0.42, 0, 0.035, 0.022, 1.04, 0.02]
+    ].forEach(([x, y, z, w, h, d]) => {
+      const gbar = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), goldMat);
+      gbar.position.set(x, y, z); frameGroup.add(gbar);
+    });
+    frameGroup.position.set(0.15, 1.88, -1.75);
+    scene.add(frameGroup);
+
+    // Autumn Leaf Prop (starts on sunlit sill, moves into frame at 27.5s)
+    const leafGroup = new THREE.Group();
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#e07a5f', emissive: '#c85a32', emissiveIntensity: 0.18, roughness: 0.65 });
+    const leafBlade = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 10), leafMat);
+    leafBlade.scale.set(0.85, 1.38, 0.14);
+    leafGroup.add(leafBlade);
+    const leafStem = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.014, 0.13, 6), darkWoodMat);
+    leafStem.position.y = -0.17;
+    leafGroup.add(leafStem);
+    leafGroup.position.set(2.1, 1.23, -1.35);
+    scene.add(leafGroup);
+
+    // Noah's Sketch Canvas (held early, pinned beside frame at 48s)
+    const sketchMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.7, 0.03),
+      new THREE.MeshStandardMaterial({ color: '#f5efe6', roughness: 0.9 })
+    );
+    const sketchArt = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.42, 0.54),
+      new THREE.MeshStandardMaterial({ color: '#81b29a', roughness: 0.85 })
+    );
+    sketchArt.position.z = 0.018;
+    sketchMesh.add(sketchArt);
+    scene.add(sketchMesh);
+
+    // Stacked Unfinished Canvases leaning against the wall
+    [
+      [-1.05, 0.42, -1.62, 0.1, '#718096'],
+      [-1.18, 0.38, -1.52, 0.15, '#c87d65']
+    ].forEach(([cx, cy, cz, rz, col]) => {
+      const c = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.8, 0.035),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 })
+      );
+      c.position.set(cx, cy, cz);
+      c.rotation.z = rz;
+      c.rotation.x = -0.15;
+      c.castShadow = true;
+      scene.add(c);
+    });
+
+    // Side Stool + Warm Table Lamp
+    const stoolTop = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.06, 14), darkWoodMat);
+    stoolTop.position.set(-1.75, 0.72, -1.15); stoolTop.castShadow = true; scene.add(stoolTop);
+    const stoolLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.72, 10), darkWoodMat);
+    stoolLeg.position.set(-1.75, 0.36, -1.15); scene.add(stoolLeg);
+    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.28, 12), goldMat);
+    lampBase.position.set(-1.75, 0.89, -1.15); scene.add(lampBase);
+    const lampShade = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.24, 0.24, 14),
+      new THREE.MeshStandardMaterial({ color: '#fffbeb', emissive: '#ffb347', emissiveIntensity: 0.95 })
+    );
+    lampShade.position.set(-1.75, 1.12, -1.15); scene.add(lampShade);
+
+    // Wooden Easel
+    const easel = new THREE.Group();
+    const legGeo = new THREE.BoxGeometry(0.06, 1.9, 0.06);
+    [[-0.35, 0.9, 0.15, 0.12], [0.35, 0.9, 0.15, -0.12], [0, 0.9, -0.35, 0]].forEach(([x, y, z, rz]) => {
+      const leg = new THREE.Mesh(legGeo, frameWoodMat);
+      leg.position.set(x, y, z); leg.rotation.z = rz; leg.castShadow = true; easel.add(leg);
+    });
+    easel.position.set(-1.35, 0, -0.55);
+    easel.rotation.y = 0.45;
+    scene.add(easel);
+
+    // Sunlit Window Frame + Sill + Sky Pane
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.45), frameWoodMat);
+    sill.position.set(2.15, 1.15, -1.55); sill.receiveShadow = true; scene.add(sill);
+    const winSkyMat = new THREE.MeshBasicMaterial({ color: '#4a607a' });
+    const winPane = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.65), winSkyMat);
+    winPane.position.set(2.15, 2.02, -1.76); scene.add(winPane);
+    [
+      [2.15, 2.86, -1.73, 1.38, 0.08, 0.06],
+      [1.52, 2.02, -1.73, 0.08, 1.72, 0.06],
+      [2.78, 2.02, -1.73, 0.08, 1.72, 0.06],
+      [2.15, 2.02, -1.73, 1.25, 0.04, 0.04]
+    ].forEach(([x, y, z, w, h, d]) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), darkWoodMat);
+      m.position.set(x, y, z); scene.add(m);
+    });
+
+    // Side Animals: Ginger Studio Cat + Perched Songbird on Sill
+    const catGroup = new THREE.Group();
+    const catMat = new THREE.MeshStandardMaterial({ color: '#e07a5f', roughness: 0.85 });
+    const catBody = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), catMat);
+    catBody.scale.set(1.2, 0.75, 0.9); catBody.position.y = 0.08; catGroup.add(catBody);
+    const catHead = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), catMat);
+    catHead.position.set(-0.12, 0.18, 0.04); catGroup.add(catHead);
+    const catTail = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.22, 6), catMat);
+    catTail.position.set(0.16, 0.12, 0); catTail.rotation.z = -0.7; catGroup.add(catTail);
+    catGroup.position.set(1.75, 1.19, -1.5);
+    scene.add(catGroup);
+
+    const birdGroup = new THREE.Group();
+    const birdMat = new THREE.MeshStandardMaterial({ color: '#7a5230', roughness: 0.85 });
+    const birdBody = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), birdMat);
+    birdBody.scale.set(1.2, 0.95, 0.9); birdGroup.add(birdBody);
+    const birdBreast = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), new THREE.MeshStandardMaterial({ color: '#e07a5f' }));
+    birdBreast.position.set(-0.02, -0.01, 0.025); birdGroup.add(birdBreast);
+    birdGroup.position.set(2.55, 1.24, -1.52);
+    scene.add(birdGroup);
+
+    // 3. Characters (Noah with Quiff + Grandma Clara with Silver Braid)
+    const noah = createCharacter(scene, {
+      coatColor: '#d69e2e', pantsColor: '#2d3748', accentColor: '#f4f1de',
+      skinColor: '#d9a57e', hairStyle: 'quiff', hairColor: '#2b201c', isFemale: false
+    });
+    noah.root.position.set(-0.6, 0, -0.35);
+    noah.root.rotation.y = 0.35;
+
+    const clara = createCharacter(scene, {
+      coatColor: '#81b29a', pantsColor: '#3b424c', accentColor: '#fffbeb',
+      skinColor: '#c68b63', hairStyle: 'braid', hairColor: '#d8d2c8', isFemale: true
+    });
+    clara.root.position.set(2.4, 0, -0.4);
+    clara.root.rotation.y = -0.8;
+
+    // Golden Dust Motes
+    const moteGeo = new THREE.BufferGeometry();
+    const motePos = new Float32Array(55 * 3);
+    for (let i = 0; i < 55; i++) {
+      motePos[i * 3] = (Math.random() - 0.5) * 4.5;
+      motePos[i * 3 + 1] = 0.5 + Math.random() * 2.8;
+      motePos[i * 3 + 2] = -1.6 + Math.random() * 2.2;
+    }
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    const moteMat = new THREE.PointsMaterial({ color: '#fffbeb', size: 0.055, transparent: true, opacity: 0.15 });
+    const motes = new THREE.Points(moteGeo, moteMat);
+    scene.add(motes);
+
+    // Diagonal Golden Hour Sunbeam Shafts through the Window
+    const sunbeamGroup = new THREE.Group();
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: '#ffdca8', transparent: true, opacity: 0.04,
+      depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+    });
+    const beam1 = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.95, 4.2, 16, 1, true), beamMat);
+    beam1.position.set(1.25, 1.45, -0.75);
+    beam1.rotation.set(0.32, 0, 0.62);
+    const beam2 = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.72, 3.8, 16, 1, true), beamMat);
+    beam2.position.set(1.55, 1.35, -0.95);
+    beam2.rotation.set(0.28, 0, 0.58);
+    sunbeamGroup.add(beam1, beam2);
+    scene.add(sunbeamGroup);
+
+    // Drifting Autumn Leaves outside & near window
+    const fallingLeaves = [];
+    const leafColors = ['#dd6b20', '#e07a5f', '#d69e2e', '#c05621'];
+    for (let i = 0; i < 8; i++) {
+      const lm = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.08, 0.055),
+        new THREE.MeshStandardMaterial({ color: leafColors[i % leafColors.length], side: THREE.DoubleSide, roughness: 0.75 })
+      );
+      const baseX = 1.65 + (i % 4) * 0.28;
+      const baseZ = -1.62 + (i % 2) * 0.14;
+      lm.userData = { baseX, baseZ, phase: i * 0.85, speed: 0.25 + (i % 3) * 0.08 };
+      lm.position.set(baseX, 2.5 - i * 0.18, baseZ);
+      scene.add(lm);
+      fallingLeaves.push(lm);
+    }
+
+    // Grandma Clara's Steaming Tea Mug
+    const teaGroup = new THREE.Group();
+    const mugMat = new THREE.MeshStandardMaterial({ color: '#f4f1de', roughness: 0.4 });
+    const mugBody = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.045, 0.11, 14), mugMat);
+    mugBody.position.y = 0.055;
+    const mugTea = new THREE.Mesh(new THREE.CircleGeometry(0.046, 12), new THREE.MeshStandardMaterial({ color: '#8b4513', roughness: 0.2 }));
+    mugTea.rotation.x = -Math.PI / 2; mugTea.position.y = 0.106;
+    const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.008, 8, 12, Math.PI), mugMat);
+    mugHandle.rotation.z = -Math.PI / 2; mugHandle.position.set(0.05, 0.055, 0);
+    teaGroup.add(mugBody, mugTea, mugHandle);
+    const steamPuffs = [];
+    const steamMat = new THREE.MeshBasicMaterial({ color: '#fffbeb', transparent: true, opacity: 0.28, depthWrite: false });
+    for (let i = 0; i < 3; i++) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.022 + i * 0.006, 8, 8), steamMat);
+      puff.position.set(0, 0.14 + i * 0.05, 0);
+      teaGroup.add(puff);
+      steamPuffs.push(puff);
+    }
+    teaGroup.position.set(2.4, 0.85, -0.4);
+    scene.add(teaGroup);
+
+    // Growing Stack of Rejected Paintings (visible during Seasons montage)
+    const extraRejectedCanvases = [];
+    const rejectedColors = ['#c9ada7', '#9a8c98', '#b5c4b1'];
+    for (let i = 0; i < 3; i++) {
+      const c = new THREE.Mesh(
+        new THREE.BoxGeometry(0.54, 0.68, 0.03),
+        new THREE.MeshStandardMaterial({ color: rejectedColors[i], roughness: 0.85 })
+      );
+      c.position.set(-1.32 - i * 0.045, 0.54, -1.33 + i * 0.04);
+      c.rotation.set(-0.18 + i * 0.02, 0.18, 0.1 - i * 0.03);
+      c.visible = false;
+      scene.add(c);
+      extraRejectedCanvases.push(c);
+    }
+
+    // Extra Pinned Sketches beside the Framed Leaf for Finale
+    const extraPinnedGroup = new THREE.Group();
+    [
+      [1.72, 1.98, -1.74, '#fde68a', -0.06],
+      [1.48, 1.38, -1.74, '#fed7aa', 0.05],
+      [0.98, 1.32, -1.74, '#e2e8f0', -0.04]
+    ].forEach(([x, y, z, col, rz]) => {
+      const card = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.4, 0.015),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 })
+      );
+      card.position.set(x, y, z);
+      card.rotation.z = rz;
+      const pin = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), goldMat);
+      pin.position.set(x, y + 0.17, z + 0.015);
+      extraPinnedGroup.add(card, pin);
+    });
+    extraPinnedGroup.visible = false;
+    scene.add(extraPinnedGroup);
+
+    // 4. Audio Engine + Rich Action SFX
+    const voiceClips = {
+      c1: new Audio('./audio/01_narrator_hook.mp3'),
+      c2: new Audio('./audio/02_narrator_conflict.mp3'),
+      c3: new Audio('./audio/03_narrator_why.mp3'),
+      c3b: new Audio('./audio/03b_narrator_seasons.mp3'),
+      c4: new Audio('./audio/04_clara_action.mp3'),
+      c5: new Audio('./audio/05_noah_react.mp3'),
+      c6: new Audio('./audio/06_clara_reply.mp3'),
+      c6b: new Audio('./audio/06b_clara_leaf.mp3'),
+      c7: new Audio('./audio/07_narrator_payoff.mp3')
+    };
+    const bgmTracks = { studio: new Audio('./audio/bgm_studio.wav') };
+    const voiceCues = [
+      { time: 0.4,  key: 'c1',  fired: false },
+      { time: 6.8,  key: 'c2',  fired: false },
+      { time: 14.4, key: 'c3',  fired: false },
+      { time: 22.2, key: 'c3b', fired: false },
+      { time: 30.5, key: 'c4',  fired: false },
+      { time: 39.5, key: 'c5',  fired: false },
+      { time: 45.8, key: 'c6',  fired: false },
+      { time: 54.8, key: 'c6b', fired: false },
+      { time: 63.5, key: 'c7',  fired: false }
+    ];
+
+    const CAPTIONS = [
+      [0.4,  "For two whole years, Noah kept this frame empty."],
+      [6.8,  "Every few weeks he'd hold up a new painting—"],
+      [10.8, "squint at it, sigh, and set it right back down."],
+      [14.4, "He kept waiting for a masterpiece—"],
+      [18.2, "something worthy enough to deserve that spot."],
+      [22.2, "Months turned into seasons."],
+      [25.2, "His stack of not-good-enough paintings grew taller,"],
+      [28.0, "while the wooden frame stayed cold and blank."],
+      [30.5, "Then one afternoon, Grandma Clara set down her tea,"],
+      [34.2, "picked up an autumn leaf—and slipped it behind the glass."],
+      [39.5, "“Grandma, wait—that's just an ordinary leaf.”"],
+      [42.8, "“I've been saving that frame for something great.”"],
+      [45.8, "“Noah, sweetheart... while you kept waiting for something huge,”"],
+      [50.4, "“two whole years of small, beautiful days slipped right past you.”"],
+      [54.8, "“A frame isn't just for masterpieces, love.”"],
+      [59.0, "“Even one simple leaf... holds the memory of an entire autumn.”"],
+      [63.5, "Don't wait for a perfect day to start living."],
+      [67.5, "A good life is made of the small moments..."],
+      [71.0, "you finally choose to frame."],
+      [75.0, ""]
+    ];
+
+    const audioEngine = createAudioEngine({
+      duration: DURATION,
+      voiceClips,
+      bgmTracks,
+      voiceCues,
+      onScheduleSFX: (offset, { playStep, playBell, playChimeSFX, audioCtx, masterGain, noiseBuffer }) => {
+        // Subtle studio clock ticks (0.8s - 4.8s)
+        [0.8, 1.8, 2.8, 3.8, 4.8].forEach(t => { if (t >= offset) playChimeSFX(t - offset, 1.4); });
+
+        // Canvas lift (6.8s) & gentle floor placement thud (13.4s)
+        if (6.8 >= offset) playStep(6.8 - offset, 0.06);
+        if (13.4 >= offset) playStep(13.4 - offset, 0.13);
+
+        // Soft sigh noise burst at 11.4s
+        if (11.4 >= offset && audioCtx && noiseBuffer) {
+          const now = audioCtx.currentTime + (11.4 - offset);
+          const src = audioCtx.createBufferSource(); src.buffer = noiseBuffer;
+          const bp = audioCtx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(600, now);
+          const g = audioCtx.createGain();
+          g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.05, now + 0.12);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+          src.connect(bp); bp.connect(g); g.connect(masterGain);
+          src.start(now); src.stop(now + 0.6);
+        }
+
+        // Songbird chirps by the window (19.0s & 19.22s)
+        if (19.0 >= offset) { playBell(2400, 19.0 - offset, 0.025); playBell(2850, 19.22 - offset, 0.025); }
+
+        // Seasons montage: growing stack of rejected paintings
+        [24.5, 26.8, 28.8].forEach(t => { if (t >= offset) playStep(t - offset, 0.09); });
+
+        // Grandma Clara footsteps (29.5s - 31.9s) & ceramic tea mug clink (31.0s)
+        [29.5, 30.1, 30.7, 31.3, 31.9].forEach(t => { if (t >= offset) playStep(t - offset, 0.09); });
+        if (31.0 >= offset) playBell(1650, 31.0 - offset, 0.04);
+
+        // Glass frame click + golden bloom chime (35.8s)
+        if (35.8 >= offset) { playChimeSFX(35.8 - offset, 1.1); playBell(880, 35.85 - offset, 0.07); }
+
+        // Sketches pinned beside frame + resonant ending message chords (64.5s - 71.0s)
+        if (64.5 >= offset) {
+          playStep(64.5 - offset, 0.08);
+          playBell(1046.5, 64.55 - offset, 0.06);
+          playBell(1318.5, 64.8 - offset, 0.05);
+          playBell(1568.0, 65.1 - offset, 0.05);
+        }
+        if (67.6 >= offset) { playBell(523.25, 67.6 - offset, 0.07); playBell(659.25, 67.85 - offset, 0.06); }
+        if (70.8 >= offset) { playChimeSFX(70.8 - offset, 1.3); playBell(1046.5, 70.9 - offset, 0.08); }
+      }
+    });
+
+    const exporter = createExporter({
+      renderer,
+      camera,
+      mountEl: mount,
+      duration: DURATION,
+      audioEngine,
+      filenameBase: 'episode-3-empty-frame-v1.3'
+    });
+
+    let currentTime = 0;
+    let lastFrameTime = performance.now();
+
+    const hud = mountHUD({
+      stageEl: stageWrap,
+      title: 'The Empty Frame (76s • v1.3)',
+      duration: DURATION,
+      chapters: [
+        { t: 0, label: 'Hook' },
+        { t: 6.4, label: 'Sketch' },
+        { t: 22.0, label: 'Seasons' },
+        { t: 30.5, label: 'Tea & Leaf' },
+        { t: 45.8, label: 'Clara' },
+        { t: 63.5, label: 'Payoff' }
+      ],
+      soundOptions: [{ id: 'studio', label: 'Studio Piano' }],
+      audioEngine,
+      exporter,
+      onJumpTo: sec => {
+        audioEngine.init();
+        currentTime = THREE.MathUtils.clamp(sec, 0, DURATION);
+        audioEngine.scheduleFrom(currentTime);
+      }
+    });
+
+    function getCaption(t) {
+      let txt = '';
+      for (const [time, phrase] of CAPTIONS) { if (t >= time) txt = phrase; }
+      return txt;
+    }
+
+    // 13 Dynamic Camera Cuts (3–5s attention-grabbing rhythm)
+    function applyCameraShot(t) {
+      let shakeX = 0, shakeY = 0;
+      if (t >= 13.4 && t < 13.75) {
+        const decay = 1 - (t - 13.4) / 0.35;
+        shakeX = Math.sin(t * 95) * 0.025 * decay;
+        shakeY = Math.cos(t * 82) * 0.02 * decay;
+      }
+
+      if (t < 3.2) {
+        // 1. Tight dramatic close-up on empty wooden frame
+        const p = t / 3.2;
+        camera.position.set(0.15, 1.88, 0.25 - p * 0.22);
+        camera.lookAt(0.15, 1.88, -1.75);
+      } else if (t < 6.4) {
+        // 2. Pull-back revealing Noah walking with canvas & warm lamp
+        const p = (t - 3.2) / 3.2;
+        camera.position.set(-0.35, 1.45, 0.8 + p * 0.9);
+        camera.lookAt(-0.3, 1.35, -1.4);
+      } else if (t < 10.6) {
+        // 3. Tight medium on Noah holding up & squinting at sketch
+        camera.position.set(0.45, 1.38, 1.45);
+        camera.lookAt(-0.48, 1.2, -0.3);
+      } else if (t < 14.4) {
+        // 4. Low angle as Noah shakes head, sighs & drops canvas
+        camera.position.set(-0.95 + shakeX, 0.85 + shakeY, 1.95);
+        camera.lookAt(-0.4, 1.15, -0.45);
+      } else if (t < 18.5) {
+        // 5. Over-the-shoulder from behind easel looking at empty frame
+        camera.position.set(-1.35, 1.45, 0.7);
+        camera.lookAt(0.15, 1.85, -1.75);
+      } else if (t < 22.2) {
+        // 6. Sunlit windowsill macro (leaf, curled cat, chirping bird)
+        const p = (t - 18.5) / 3.7;
+        camera.position.set(1.4 + p * 0.2, 1.48, -0.25);
+        camera.lookAt(2.1, 1.25, -1.45);
+      } else if (t < 26.5) {
+        // 7. Low tracking angle on the growing stack of rejected paintings
+        const p = (t - 22.2) / 4.3;
+        camera.position.set(-0.45 - p * 0.25, 0.95 + p * 0.12, 0.45);
+        camera.lookAt(-1.3, 0.65, -1.32);
+      } else if (t < 30.5) {
+        // 8. Slow push-in on cold empty frame as seasons drift by
+        const p = (t - 26.5) / 4.0;
+        camera.position.set(0.15, 1.88, 0.45 - p * 0.35);
+        camera.lookAt(0.15, 1.88, -1.75);
+      } else if (t < 36.8) {
+        // 9. Clara sets down steaming tea & slips autumn leaf behind glass
+        camera.position.set(1.15, 1.55, 1.55);
+        camera.lookAt(0.25, 1.6, -1.15);
+      } else if (t < 45.5) {
+        // 10. Noah reaction close-up looking at framed leaf
+        camera.position.set(0.4, 1.38, 1.3);
+        camera.lookAt(-0.58, 1.25, -0.35);
+      } else if (t < 54.5) {
+        // 11. Warm close-up on Grandma Clara speaking
+        const p = (t - 45.5) / 9.0;
+        camera.position.set(-0.12 - p * 0.12, 1.38, 1.35 - p * 0.15);
+        camera.lookAt(0.55, 1.28, -0.75);
+      } else if (t < 63.5) {
+        // 12. Two-shot angle as Clara gestures to window & framed leaf
+        const p = (t - 54.5) / 9.0;
+        camera.position.set(-0.85 + p * 0.35, 1.48, 1.85);
+        camera.lookAt(0.15, 1.48, -1.1);
+      } else {
+        // 13. Golden Hour pull-back finale (framed leaf + pinned sketches + sunbeams)
+        const p = Math.min((t - 63.5) / 12.5, 1);
+        camera.position.set(0.05, THREE.MathUtils.lerp(1.42, 1.78, p), THREE.MathUtils.lerp(1.75, 3.35, p));
+        camera.lookAt(0.12, 1.45, -1.25);
+      }
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+      lastFrameTime = now;
+      if (hud.isPlaying && !hud.isPaused) {
+        currentTime = Math.min(currentTime + dt, DURATION);
+      }
+      const t = currentTime;
+      const caption = getCaption(t);
+      audioEngine.tickVoiceCues(t, hud.isPlaying, hud.isPaused);
+
+      blinkEyes(noah, t, 3.3);
+      blinkEyes(clara, t, 3.8);
+      catTail.rotation.z = -0.7 + Math.sin(t * 2.1) * 0.2;
+      birdGroup.position.y = 1.24 + (t >= 18.8 && t <= 20.5 ? Math.abs(Math.sin(t * 10)) * 0.04 : 0);
+
+      // Drifting autumn leaves outside window
+      fallingLeaves.forEach(lm => {
+        const { baseX, baseZ, phase, speed } = lm.userData;
+        const drop = ((t * speed + phase) % 1.8);
+        lm.position.y = 2.65 - drop;
+        lm.position.x = baseX + Math.sin(t * 1.8 + phase) * 0.12;
+        lm.position.z = baseZ + Math.cos(t * 1.4 + phase) * 0.04;
+        lm.rotation.set(t * 1.2 + phase, t * 0.9, Math.sin(t * 2 + phase) * 0.5);
+      });
+
+      // Steaming tea puffs
+      steamPuffs.forEach((puff, i) => {
+        const cycle = (t * 0.55 + i * 0.33) % 1;
+        puff.position.y = 0.13 + cycle * 0.18;
+        puff.position.x = Math.sin(t * 2.2 + i) * 0.015;
+        puff.scale.setScalar(0.7 + cycle * 0.8);
+      });
+
+      // Growing stack of rejected paintings (Seasons montage)
+      extraRejectedCanvases[0].visible = t >= 23.0;
+      extraRejectedCanvases[1].visible = t >= 25.0;
+      extraRejectedCanvases[2].visible = t >= 27.2;
+
+      // Extra pinned sketches in finale
+      extraPinnedGroup.visible = t >= 64.5;
+
+      // Act 1 (0–30s): Noah walks, holds sketch, squints, shakes head, sets down, reflects through seasons
+      if (t < 3.2) {
+        noah.root.position.set(-1.15, 0, -0.45);
+        noah.root.rotation.y = 0.55;
+        noah.leftLeg.rotation.x = 0; noah.rightLeg.rotation.x = 0;
+        noah.torsoGroup.rotation.x = 0;
+        sketchMesh.position.set(-1.05, 1.05, -0.35);
+        sketchMesh.rotation.set(0, 0.5, 0);
+      } else if (t < 6.4) {
+        const p = (t - 3.2) / 3.2;
+        noah.root.position.x = THREE.MathUtils.lerp(-1.15, -0.55, p);
+        noah.root.position.z = THREE.MathUtils.lerp(-0.45, -0.35, p);
+        noah.root.rotation.y = THREE.MathUtils.lerp(0.55, 0.25, p);
+        const s = Math.sin(t * 7.5);
+        noah.leftLeg.rotation.x = s * 0.36; noah.rightLeg.rotation.x = -s * 0.36;
+        noah.root.position.y = Math.abs(s) * 0.035;
+        noah.leftArm.rotation.x = -0.55; noah.rightArm.rotation.x = -0.55;
+        sketchMesh.position.set(noah.root.position.x + 0.12, 1.05 + noah.root.position.y, noah.root.position.z + 0.28);
+        sketchMesh.rotation.set(0, 0.25, 0);
+      } else if (t < 10.6) {
+        noah.root.position.set(-0.55, 0, -0.35);
+        noah.root.rotation.y = 0.25;
+        noah.leftLeg.rotation.x = 0; noah.rightLeg.rotation.x = 0;
+        noah.leftArm.rotation.x = -1.05; noah.rightArm.rotation.x = -1.05;
+        noah.headGroup.rotation.z = Math.sin((t - 6.4) * 2.4) * 0.12;
+        noah.brows[0].rotation.z = -0.22; noah.brows[1].rotation.z = 0.22;
+        sketchMesh.position.set(-0.38, 1.32, -0.02);
+        sketchMesh.rotation.set(0, 0.2, 0);
+      } else if (t < 12.1) {
+        // Shakes head "no", sighs, and lowers sketch to waist height in his hands
+        const p = Math.min((t - 10.6) / 1.5, 1);
+        noah.root.position.set(-0.55, 0, -0.35);
+        noah.root.rotation.y = 0.25;
+        noah.leftLeg.rotation.x = 0; noah.rightLeg.rotation.x = 0;
+        noah.headGroup.rotation.y = Math.sin((t - 10.6) * 6.5) * 0.22 * (1 - p * 0.6);
+        noah.headGroup.rotation.z = 0;
+        noah.torsoGroup.rotation.x = Math.sin(p * Math.PI) * 0.16;
+        noah.leftArm.rotation.x = THREE.MathUtils.lerp(-1.05, -0.55, p);
+        noah.rightArm.rotation.x = THREE.MathUtils.lerp(-1.05, -0.55, p);
+        sketchMesh.position.set(
+          THREE.MathUtils.lerp(-0.38, -0.45, p),
+          THREE.MathUtils.lerp(1.32, 0.96, p),
+          THREE.MathUtils.lerp(-0.02, -0.10, p)
+        );
+        sketchMesh.rotation.set(0, 0.2, 0);
+      } else if (t < 13.5) {
+        // Walks back toward the wall stack carrying the sketch and bends to set it down
+        const p = (t - 12.1) / 1.4;
+        noah.root.position.x = THREE.MathUtils.lerp(-0.55, -1.08, p);
+        noah.root.position.z = THREE.MathUtils.lerp(-0.35, -1.05, p);
+        noah.root.rotation.y = THREE.MathUtils.lerp(0.25, -2.55, Math.min(p * 1.4, 1));
+        const s = Math.sin(t * 7.0);
+        noah.leftLeg.rotation.x = s * 0.30 * (1 - p * 0.5);
+        noah.rightLeg.rotation.x = -s * 0.30 * (1 - p * 0.5);
+        noah.root.position.y = Math.abs(s) * 0.025 * (1 - p);
+        noah.headGroup.rotation.y = 0;
+        noah.torsoGroup.rotation.x = Math.sin(p * Math.PI * 0.5) * 0.28;
+        noah.leftArm.rotation.x = THREE.MathUtils.lerp(-0.55, -0.85, p);
+        noah.rightArm.rotation.x = THREE.MathUtils.lerp(-0.55, -0.85, p);
+        sketchMesh.position.set(
+          THREE.MathUtils.lerp(-0.45, -1.25, p),
+          THREE.MathUtils.lerp(0.96, 0.36, p),
+          THREE.MathUtils.lerp(-0.10, -1.35, p)
+        );
+        sketchMesh.rotation.set(-0.15 * p, THREE.MathUtils.lerp(0.2, 0.08, p), 0.12 * p);
+      } else if (t < 14.4) {
+        // Releases canvas onto the floor stack and straightens up
+        const p = (t - 13.5) / 0.9;
+        noah.root.position.set(-1.08, 0, -1.05);
+        noah.root.rotation.y = THREE.MathUtils.lerp(-2.55, 0.25, p);
+        noah.leftLeg.rotation.x = 0; noah.rightLeg.rotation.x = 0;
+        noah.torsoGroup.rotation.x = THREE.MathUtils.lerp(0.28, 0, p);
+        noah.leftArm.rotation.x = THREE.MathUtils.lerp(-0.85, 0, p);
+        noah.rightArm.rotation.x = THREE.MathUtils.lerp(-0.85, 0, p);
+        sketchMesh.position.set(-1.25, 0.36, -1.35);
+        sketchMesh.rotation.set(-0.15, 0.08, 0.12);
+      } else if (t < 29.5) {
+        const p = Math.min((t - 14.4) / 3.0, 1);
+        noah.root.position.x = THREE.MathUtils.lerp(-1.08, -0.85, p);
+        noah.root.position.z = THREE.MathUtils.lerp(-1.05, -0.45, p);
+        noah.root.position.y = 0;
+        noah.root.rotation.y = 0.35;
+        if (p < 1) {
+          const s = Math.sin(t * 5.5);
+          noah.leftLeg.rotation.x = s * 0.28; noah.rightLeg.rotation.x = -s * 0.28;
+        } else {
+          noah.leftLeg.rotation.x = 0; noah.rightLeg.rotation.x = 0;
+        }
+        noah.headGroup.rotation.y = 0.3;
+        noah.torsoGroup.rotation.x = 0.04;
+        noah.rightArm.rotation.x = -0.45;
+        noah.rightArm.rotation.z = -0.25;
+        sketchMesh.position.set(-1.25, 0.36, -1.35);
+        sketchMesh.rotation.set(-0.15, 0.08, 0.12);
+      } else if (t < 63.5) {
+        noah.root.position.set(-0.75, 0, -0.35);
+        noah.root.rotation.y = 0.45;
+        noah.torsoGroup.rotation.x = 0;
+        noah.headGroup.rotation.y = 0;
+        noah.brows[0].rotation.z = 0.08; noah.brows[1].rotation.z = -0.08;
+        noah.leftArm.rotation.x = 0; noah.rightArm.rotation.x = 0; noah.rightArm.rotation.z = 0.05;
+        sketchMesh.position.set(-1.25, 0.36, -1.35);
+        sketchMesh.rotation.set(-0.15, 0.08, 0.12);
+      } else {
+        // Finale: Noah pins his sketch beside the framed leaf
+        noah.root.position.set(-0.65, 0, -0.35);
+        noah.root.rotation.y = 0.35;
+        sketchMesh.position.set(1.18, 1.88, -1.74);
+        sketchMesh.rotation.set(0, 0, 0);
+      }
+
+      // Clara walks in carrying tea mug (29.5–32.5s), sets it on sill, places leaf in frame
+      if (t < 29.5) {
+        clara.root.position.set(2.4, 0, -0.4);
+        teaGroup.position.set(2.4, 0.85, -0.4);
+      } else if (t <= 32.5) {
+        const p = (t - 29.5) / 3.0;
+        clara.root.position.x = THREE.MathUtils.lerp(2.4, 0.85, p);
+        clara.root.position.z = THREE.MathUtils.lerp(-0.4, -0.82, p);
+        const s = Math.sin(t * 7.5);
+        clara.leftLeg.rotation.x = s * 0.35; clara.rightLeg.rotation.x = -s * 0.35;
+        clara.rightArm.rotation.x = -0.45;
+        if (t < 31.2) {
+          teaGroup.position.set(clara.root.position.x - 0.12, 0.92, clara.root.position.z + 0.15);
+        } else {
+          teaGroup.position.set(1.52, 1.19, -1.46);
+        }
+      } else if (t <= 34.5) {
+        const p = (t - 32.5) / 2.0;
+        clara.root.position.x = THREE.MathUtils.lerp(0.85, 0.55, p);
+        clara.root.position.z = THREE.MathUtils.lerp(-0.82, -0.75, p);
+        const s = Math.sin(t * 6.5);
+        clara.leftLeg.rotation.x = s * 0.25; clara.rightLeg.rotation.x = -s * 0.25;
+        clara.rightArm.rotation.x = 0;
+        teaGroup.position.set(1.52, 1.19, -1.46);
+      } else {
+        clara.root.position.set(0.55, 0, -0.75);
+        clara.leftLeg.rotation.x = 0; clara.rightLeg.rotation.x = 0;
+        clara.root.rotation.y = -0.45;
+        teaGroup.position.set(1.52, 1.19, -1.46);
+      }
+
+      if (t < 34.5) {
+        leafGroup.position.set(2.1, 1.23, -1.35);
+      } else {
+        const p = Math.min((t - 34.5) / 1.4, 1);
+        leafGroup.position.set(
+          THREE.MathUtils.lerp(2.1, 0.15, p),
+          THREE.MathUtils.lerp(1.23, 1.88, p),
+          THREE.MathUtils.lerp(-1.35, -1.7, p)
+        );
+      }
+
+      animateSpeak(noah, t, t >= 39.5 && t <= 45.2);
+      animateSpeak(clara, t, (t >= 45.8 && t <= 54.0) || (t >= 54.8 && t <= 62.8));
+      if (t >= 54.8 && t < 63.5) {
+        clara.leftArm.rotation.x = -0.35 - Math.sin(t * 2.4) * 0.18;
+      } else {
+        clara.leftArm.rotation.x = 0;
+      }
+      if (t >= 64.5) {
+        clara.headGroup.rotation.z = Math.sin(t * 1.4) * 0.04;
+        noah.rightArm.rotation.z = 0.25 + Math.sin(t * 2.0) * 0.1;
+      }
+
+      const warmth = THREE.MathUtils.clamp((t - 35.8) / 22.0, 0, 1);
+      scene.background.copy(coolBg).lerp(warmBg, warmth);
+      scene.fog.color.copy(scene.background);
+      winSkyMat.color.set('#4a607a').lerp(new THREE.Color('#fbd38d'), warmth);
+      sunLight.intensity = 1.1 + warmth * 1.25;
+      moteMat.opacity = 0.15 + warmth * 0.72;
+      beamMat.opacity = 0.04 + warmth * 0.14;
+
+      const flashVal = (t >= 35.8 && t < 36.4) ? (1 - (t - 35.8) / 0.6) : 0;
+
+      applyCameraShot(t);
+      motes.rotation.y = t * 0.03;
+      renderer.render(scene, camera);
+      hud.update(t, caption, flashVal);
+      exporter.compositeFrame(flashVal, caption);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
